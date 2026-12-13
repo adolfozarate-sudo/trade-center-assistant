@@ -123,6 +123,7 @@
                 <option value="Weekly H/L">Weekly High / Low</option>
                 <option value="LVLS (Desiano)">Vincent Desiano · LVLS Key Level</option>
                 <option value="Rocket Scooter">Rocket Scooter · MM Hedging / Liquidity</option>
+                <option value="Charm (DeLorenzo)">Charm (DeLorenzo) · 0DTE Boundary</option>
                 <option value="WSGTA Pivot/EMA">WSGTA · Pivot Point / VWAP / EMA</option>
               </select>
             </div>
@@ -153,8 +154,26 @@
           </div>
         </div>
 
-        <!-- Levels Table + Screenshot Gallery -->
+        <!-- Levels Table + Charm Engine + Screenshot Gallery -->
         <div class="lg:col-span-2 space-y-4">
+          <!-- $0 Charm Calculator (DeLorenzo Black-76 via Yahoo Proxy) -->
+          <div class="card rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-semibold text-white">0DTE Charm &amp; Dealer Boundaries ($0 Yahoo Proxy)</h2>
+                <p class="text-xs text-slate-400">Black-76 hourly delta decay mapped via aligned basis: <strong>^SPX → ES=F</strong> &amp; <strong>QQQ → NQ=F</strong></p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <input id="charmHours" type="number" step="0.25" min="0.25" placeholder="Auto hrs" class="w-24 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 font-mono" title="Hours left until RTH close (blank = auto)" />
+                <button id="fetchEsCharmBtn" class="px-3 py-1.5 rounded-lg font-semibold bg-sky-600 hover:bg-sky-500 text-white transition">Fetch ES (^SPX)</button>
+                <button id="fetchNqCharmBtn" class="px-3 py-1.5 rounded-lg font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">Fetch NQ (QQQ)</button>
+              </div>
+            </div>
+            <div id="charmOutput" class="text-xs text-slate-400 surface rounded-lg p-3">
+              Click <strong>Fetch ES (^SPX)</strong> or <strong>Fetch NQ (QQQ)</strong> during RTH (08:30–15:00 CST) to compute live Upside (+Charm) and Downside (-Charm) boundary strikes and save them to your session.
+            </div>
+          </div>
+
           <div class="card rounded-xl p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-sm font-semibold text-white">Active Session Levels &amp; Trade Confluence</h2>
@@ -795,6 +814,95 @@
         });
       });
     });
+
+    let lastCharmResult = null;
+
+    async function fetchCharm(symbol) {
+      const out = document.getElementById("charmOutput");
+      out.innerHTML = `<span class="font-mono text-sky-300">Pulling ${symbol} option chain &amp; aligned futures basis from Yahoo Finance...</span>`;
+      const hrsVal = document.getElementById("charmHours").value;
+      const qs = hrsVal ? `?hours_left=${encodeURIComponent(hrsVal)}` : "";
+      const res = await fetch(`/api/charm/${symbol}${qs}`);
+      const data = await res.json();
+      if (!res.ok) {
+        out.innerHTML = `<span class="text-rose-400">Error: ${data.detail}</span>`;
+        return;
+      }
+      if (data.status !== "ok") {
+        out.innerHTML = `
+          <div class="space-y-1">
+            <div class="font-semibold text-amber-300">${data.symbol} (${data.proxy} → ${data.futures}) · ${data.status}</div>
+            <div>${data.message}</div>
+            ${data.futures_price ? `<div class="font-mono text-slate-400">Spot: ${data.spot_price} · Futures: ${data.futures_price} · Spread: ${data.spread} · Exp: ${data.expiration}</div>` : ""}
+          </div>
+        `;
+        return;
+      }
+      lastCharmResult = data;
+      const maxAbs = Math.max(1, ...data.ladder.map(x => Math.abs(x.net_charm)));
+      const bars = data.ladder.map(x => {
+        const w = Math.max(6, Math.round((Math.abs(x.net_charm) / maxAbs) * 100));
+        const pos = x.net_charm >= 0;
+        return `
+          <div class="flex items-center gap-2 font-mono text-[11px]">
+            <span class="w-16 text-right text-slate-300">${x.strike.toFixed(2)}</span>
+            <div class="flex-1 bg-slate-900 rounded h-3 overflow-hidden">
+              <div class="h-full ${pos ? 'bg-emerald-500' : 'bg-rose-500'}" style="width:${w}%"></div>
+            </div>
+            <span class="w-20 text-right ${pos ? 'text-emerald-300' : 'text-rose-300'}">${x.net_charm >= 0 ? '+' : ''}${x.net_charm}</span>
+          </div>
+        `;
+      }).join("");
+
+      out.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="font-mono text-xs text-slate-200">
+              <strong>${data.symbol}</strong> (${data.proxy}→${data.futures}) · Exp: <strong>${data.expiration}</strong> · ${data.hours_left}h left · Fut: <strong>${data.futures_price}</strong> (${data.mode === 'spread' ? 'Spread +' + data.spread : 'Ratio ' + data.ratio})
+            </div>
+            <button id="saveCharmBtn" class="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Save Boundaries to Session</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
+            <div class="p-2 rounded bg-slate-900 border border-emerald-500/30">
+              <div class="text-slate-400">Upside +Charm</div>
+              <div class="text-emerald-300 font-bold">${data.upside_boundary.strike}</div>
+            </div>
+            <div class="p-2 rounded bg-slate-900 border border-rose-500/30">
+              <div class="text-slate-400">Downside -Charm</div>
+              <div class="text-rose-300 font-bold">${data.downside_boundary.strike}</div>
+            </div>
+            <div class="p-2 rounded bg-slate-900 border border-slate-700">
+              <div class="text-slate-400">Call OI Wall</div>
+              <div class="text-slate-200 font-bold">${data.call_wall ?? '—'}</div>
+            </div>
+            <div class="p-2 rounded bg-slate-900 border border-slate-700">
+              <div class="text-slate-400">Put OI Wall</div>
+              <div class="text-slate-200 font-bold">${data.put_wall ?? '—'}</div>
+            </div>
+          </div>
+          <div class="space-y-1">${bars}</div>
+          <div class="text-[11px] font-mono text-slate-400">TradingView Levels: <span class="text-slate-200">${data.pine_levels}</span></div>
+        </div>
+      `;
+
+      document.getElementById("saveCharmBtn").addEventListener("click", async () => {
+        await fetch(`/api/charm/${data.symbol}/save`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_date: currentSessionDate,
+            upside_strike: data.upside_boundary.strike,
+            downside_strike: data.downside_boundary.strike,
+            call_wall: data.call_wall,
+            put_wall: data.put_wall
+          })
+        });
+        await loadSessionDetail(currentSessionDate);
+      });
+    }
+
+    document.getElementById("fetchEsCharmBtn").addEventListener("click", () => fetchCharm("ES"));
+    document.getElementById("fetchNqCharmBtn").addEventListener("click", () => fetchCharm("NQ"));
 
     loadSessions();
   </script>

@@ -83,3 +83,52 @@ def test_level_matching_and_trade_tagging(client):
         },
     )
     assert tag_res.status_code == 200
+
+
+def test_charm_black76_and_api_save(client, monkeypatch):
+    import pandas as pd
+    from types import SimpleNamespace
+    from app import charm
+
+    c_hr = charm.hourly_charm_black76(7146.50, 7125.00, 3.0, 0.04, 0.14, True)
+    assert round(c_hr, 6) == -0.029227
+
+    monkeypatch.setattr(charm, "_aligned_spot_and_futures", lambda p, f: (7000.0, 7050.0, "2026-12-11 12:00 CST"))
+
+    class FakeTicker:
+        options = ["2026-12-11"]
+        def option_chain(self, exp):
+            calls = pd.DataFrame([
+                {"strike": 7025.0, "openInterest": 5000, "impliedVolatility": 0.16},
+                {"strike": 6975.0, "openInterest": 3000, "impliedVolatility": 0.18},
+            ])
+            puts = pd.DataFrame([
+                {"strike": 6950.0, "openInterest": 6000, "impliedVolatility": 0.20},
+                {"strike": 7025.0, "openInterest": 1000, "impliedVolatility": 0.16},
+            ])
+            return SimpleNamespace(calls=calls, puts=puts)
+
+    monkeypatch.setattr(charm.yf, "Ticker", lambda symbol: FakeTicker())
+
+    res = client.get("/api/charm/ES?hours_left=3.0")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "ok"
+    assert data["symbol"] == "ES"
+    assert data["spread"] == 50.0
+    assert data["upside_boundary"]["strike"] > 0
+    assert data["downside_boundary"]["strike"] > 0
+
+    save_res = client.post(
+        "/api/charm/ES/save",
+        json={
+            "session_date": "2026-12-12",
+            "upside_strike": data["upside_boundary"]["strike"],
+            "downside_strike": data["downside_boundary"]["strike"],
+            "call_wall": data["call_wall"],
+            "put_wall": data["put_wall"],
+        },
+    )
+    assert save_res.status_code == 200
+    assert save_res.json()["count"] >= 2
+

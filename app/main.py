@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from app.charm import compute_charm_levels
 from app.database import SCREENSHOT_DIR, get_conn, init_db
 from app.engine import compute_concurrency, evaluate_session_audit, match_levels_for_trade
 from app.parsers import (
@@ -487,3 +488,48 @@ def delete_screenshot(screenshot_id: int) -> Dict[str, str]:
         return {"status": "deleted"}
     finally:
         conn.close()
+
+
+class CharmSaveRequest(BaseModel):
+    session_date: str
+    upside_strike: float
+    downside_strike: float
+    call_wall: Optional[float] = None
+    put_wall: Optional[float] = None
+
+
+@app.get("/api/charm/{symbol}")
+def get_charm_levels(symbol: str, hours_left: Optional[float] = None) -> Dict[str, Any]:
+    try:
+        return compute_charm_levels(symbol, hours_left=hours_left)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Yahoo Finance charm fetch failed: {exc}")
+
+
+@app.post("/api/charm/{symbol}/save")
+def save_charm_levels(symbol: str, payload: CharmSaveRequest) -> Dict[str, Any]:
+    sym = symbol.strip().upper()
+    root = "ES" if sym in ("ES", "MES") else ("NQ" if sym in ("NQ", "MNQ") else sym)
+    conn = get_conn()
+    try:
+        to_add = [
+            (payload.session_date, root, payload.upside_strike, "Charm (DeLorenzo)", "0DTE Upside +Charm Boundary", 0),
+            (payload.session_date, root, payload.downside_strike, "Charm (DeLorenzo)", "0DTE Downside -Charm Boundary", 0),
+        ]
+        if payload.call_wall:
+            to_add.append((payload.session_date, root, payload.call_wall, "Charm (DeLorenzo)", "0DTE Call OI Wall", 0))
+        if payload.put_wall:
+            to_add.append((payload.session_date, root, payload.put_wall, "Charm (DeLorenzo)", "0DTE Put OI Wall", 0))
+
+        for row in to_add:
+            conn.execute(
+                "INSERT INTO levels (session_date, symbol, price, pillar, label, is_ntz) VALUES (?, ?, ?, ?, ?, ?)",
+                row,
+            )
+        conn.commit()
+        return {"status": "saved", "count": len(to_add), "symbol": root}
+    finally:
+        conn.close()
+
