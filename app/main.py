@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from app.charm import compute_charm_levels
 from app.database import SCREENSHOT_DIR, get_conn, init_db
 from app.engine import compute_concurrency, evaluate_session_audit, match_levels_for_trade
+from app.market_data import fetch_intraday_candles, fetch_key_highs_lows
 from app.parsers import (
     apply_tradovate_orders_forensics,
     detect_csv_type,
@@ -532,4 +533,55 @@ def save_charm_levels(symbol: str, payload: CharmSaveRequest) -> Dict[str, Any]:
         return {"status": "saved", "count": len(to_add), "symbol": root}
     finally:
         conn.close()
+
+
+class HighLowSaveRequest(BaseModel):
+    session_date: str
+
+
+@app.get("/api/market/hl/{symbol}")
+def get_market_hl(symbol: str) -> Dict[str, Any]:
+    try:
+        return fetch_key_highs_lows(symbol)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Yahoo Finance H/L fetch failed: {exc}")
+
+
+@app.post("/api/market/hl/{symbol}/save")
+def save_market_hl(symbol: str, payload: HighLowSaveRequest) -> Dict[str, Any]:
+    try:
+        hl = fetch_key_highs_lows(symbol)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch H/L: {exc}")
+
+    conn = get_conn()
+    try:
+        rows = [
+            (payload.session_date, hl["symbol"], hl["pdh"], "PDH/PDL", f"PDH ({hl['prev_day_date']})", 0),
+            (payload.session_date, hl["symbol"], hl["pdl"], "PDH/PDL", f"PDL ({hl['prev_day_date']})", 0),
+            (payload.session_date, hl["symbol"], hl["pwh"], "Weekly H/L", f"Weekly High ({hl['prev_week_date']})", 0),
+            (payload.session_date, hl["symbol"], hl["pwl"], "Weekly H/L", f"Weekly Low ({hl['prev_week_date']})", 0),
+        ]
+        for r in rows:
+            conn.execute(
+                "INSERT INTO levels (session_date, symbol, price, pillar, label, is_ntz) VALUES (?, ?, ?, ?, ?, ?)",
+                r,
+            )
+        conn.commit()
+        return {"status": "saved", "count": len(rows), **hl}
+    finally:
+        conn.close()
+
+
+@app.get("/api/market/candles/{symbol}")
+def get_market_candles(symbol: str, session_date: str, interval: str = "5m") -> Dict[str, Any]:
+    try:
+        return fetch_intraday_candles(symbol, session_date=session_date, interval=interval)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Yahoo Finance candles fetch failed: {exc}")
+
 

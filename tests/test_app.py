@@ -132,3 +132,38 @@ def test_charm_black76_and_api_save(client, monkeypatch):
     assert save_res.status_code == 200
     assert save_res.json()["count"] >= 2
 
+
+def test_market_hl_and_candles(client, monkeypatch):
+    import pandas as pd
+    from app import market_data
+
+    class FakeMarketTicker:
+        def history(self, period=None, start=None, end=None, interval="1d"):
+            if interval == "1d":
+                idx = pd.to_datetime(["2026-12-10", "2026-12-11"])
+                return pd.DataFrame({"High": [7065.0, 7070.25], "Low": [7030.0, 7040.50]}, index=idx)
+            if interval == "1wk":
+                idx = pd.to_datetime(["2026-12-01", "2026-12-08"])
+                return pd.DataFrame({"High": [7090.0, 7080.0], "Low": [6990.0, 7010.0]}, index=idx)
+            idx = pd.to_datetime(["2026-12-11 14:30:00+00:00", "2026-12-11 14:35:00+00:00"])
+            return pd.DataFrame(
+                {"Open": [7051.0, 7053.0], "High": [7055.0, 7058.0], "Low": [7050.0, 7052.0], "Close": [7053.0, 7056.0]},
+                index=idx,
+            )
+
+    monkeypatch.setattr(market_data.yf, "Ticker", lambda symbol: FakeMarketTicker())
+
+    hl_res = client.post("/api/market/hl/ES/save", json={"session_date": "2026-12-11"})
+    assert hl_res.status_code == 200
+    hl = hl_res.json()
+    assert hl["pdh"] == 7070.25
+    assert hl["pdl"] == 7040.50
+    assert hl["pwh"] == 7090.0
+    assert hl["pwl"] == 6990.0
+
+    c_res = client.get("/api/market/candles/ES?session_date=2026-12-11&interval=5m")
+    assert c_res.status_code == 200
+    cdata = c_res.json()
+    assert len(cdata["candles"]) == 2
+
+
