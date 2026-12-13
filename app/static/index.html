@@ -49,14 +49,14 @@
 
     <!-- TAB 1: OVERVIEW -->
     <section id="tab-overview" class="space-y-5">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5" id="kpiGrid"></div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5" id="kpiGrid"></div>
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="lg:col-span-2 card rounded-xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-sm font-semibold text-white">Intraday Cumulative Net P&amp;L Curve</h2>
-              <p class="text-xs text-slate-400">Hover or click any trade node to inspect OCO target/stop, slippage, and matched key levels</p>
+              <p class="text-xs text-slate-400">Green above $0 · Red below $0 · Hover or click any trade dot for OCO &amp; level details</p>
             </div>
             <div class="flex items-center gap-3 text-xs text-slate-300">
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Win</span>
@@ -77,6 +77,23 @@
           </div>
           <div id="instrumentCards" class="space-y-2.5"></div>
         </div>
+      </div>
+
+      <!-- Monthly P&L Calendar -->
+      <div class="card rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Daily P&amp;L Calendar</h2>
+            <p class="text-xs text-slate-400">Green = Profitable Day · Red = Losing Day · Click any trading day to load its session</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span id="calMonthSummary" class="px-2.5 py-1 rounded-lg font-mono surface text-slate-300"></span>
+            <button id="calPrevBtn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">&lt;</button>
+            <span id="calMonthLabel" class="font-semibold text-white min-w-[115px] text-center"></span>
+            <button id="calNextBtn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">&gt;</button>
+          </div>
+        </div>
+        <div id="pnlCalendarWrap" class="overflow-x-auto"></div>
       </div>
     </section>
 
@@ -307,18 +324,27 @@
   </div>
 
   <script>
+    let allSessions = [];
     let currentSessionDate = null;
     let sessionData = null;
     let selectedTradeId = null;
+    let calYear = new Date().getFullYear();
+    let calMonth = new Date().getMonth();
 
     function fmtUsd(v) {
       const sign = v >= 0 ? "+" : "-";
       return sign + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    function fmtCompactUsd(v) {
+      const sign = v >= 0 ? "+" : "-";
+      return sign + "$" + Math.round(Math.abs(v)).toLocaleString("en-US");
+    }
+
     async function loadSessions() {
       const res = await fetch("/api/sessions");
       const sessions = await res.json();
+      allSessions = sessions;
       const sel = document.getElementById("sessionSelect");
       if (!sessions.length) {
         const today = new Date().toISOString().slice(0, 10);
@@ -333,11 +359,18 @@
         }
         sel.value = currentSessionDate;
       }
+      const [y, m] = currentSessionDate.split("-").map(Number);
+      calYear = y;
+      calMonth = m - 1;
       await loadSessionDetail(currentSessionDate);
     }
 
     async function loadSessionDetail(dateStr) {
       currentSessionDate = dateStr;
+      const sel = document.getElementById("sessionSelect");
+      if (sel && [...sel.options].some(o => o.value === dateStr)) {
+        sel.value = dateStr;
+      }
       const res = await fetch(`/api/session/${dateStr}`);
       sessionData = await res.json();
       if (sessionData.trades.length && !sessionData.trades.some(t => t.id === selectedTradeId)) {
@@ -349,6 +382,7 @@
     function renderAll() {
       if (!sessionData) return;
       renderOverview();
+      renderCalendar();
       renderDiscipline();
       renderLevelsAndPrep();
       renderScreenshots();
@@ -375,25 +409,34 @@
       const losses = trades.filter(t => t.net_pnl < 0);
       const sumW = wins.reduce((a, t) => a + t.net_pnl, 0);
       const sumL = Math.abs(losses.reduce((a, t) => a + t.net_pnl, 0));
-      const pf = sumL > 0 ? (sumW / sumL).toFixed(2) : "∞";
+      const pf = sumL > 0 ? (sumW / sumL).toFixed(2) : (sumW > 0 ? "∞" : "0.00");
+      const ev = audit.trade_count > 0 ? (audit.net_pnl / audit.trade_count) : 0;
+      const avgW = wins.length ? (sumW / wins.length) : 0;
+      const avgL = losses.length ? (sumL / losses.length) : 0;
 
       const goalPct = Math.min(100, Math.max(0, Math.round((audit.net_pnl / goal) * 100)));
 
       const kpis = [
         {
-          title: `Net P&L (Goal +$${goal} / Stop -$${Math.abs(maxLoss)})`,
+          title: `Net P&L (Goal +$${goal} / -$${Math.abs(maxLoss)})`,
           val: fmtUsd(audit.net_pnl),
           color: audit.net_pnl >= 0 ? "#34d399" : "#fb7185",
-          sub: `${goalPct}% of daily goal · Gross ${fmtUsd(audit.gross_pnl)} · Fees -$${audit.total_fees.toFixed(2)}`
+          sub: `${goalPct}% of goal · Gross ${fmtUsd(audit.gross_pnl)} · Fees -$${audit.total_fees.toFixed(2)}`
         },
         {
           title: "Win Rate & Profit Factor",
           val: `${wr}% · ${pf} PF`,
-          color: "#f8fafc",
-          sub: `${audit.win_count}W / ${audit.loss_count}L across ${audit.trade_count} trades`
+          color: Number(pf) >= 1.5 || pf === "∞" ? "#34d399" : "#f8fafc",
+          sub: `${audit.win_count}W / ${audit.loss_count}L (${audit.trade_count} trades)`
         },
         {
-          title: "Hidden Stop Slippage (Orders.csv)",
+          title: "Expected Value (EV / Trade)",
+          val: fmtUsd(ev),
+          color: ev >= 0 ? "#34d399" : "#fb7185",
+          sub: `Avg Win +$${avgW.toFixed(2)} · Avg Loss -$${avgL.toFixed(2)}`
+        },
+        {
+          title: "Hidden Stop Slippage",
           val: fmtUsd(audit.slip_total),
           color: audit.slip_total < 0 ? "#fb7185" : "#34d399",
           sub: `${audit.slip_count} slipped stop-market fills`
@@ -447,16 +490,77 @@
         wrap.innerHTML = `<p class="text-xs text-slate-400 py-8 text-center">No trades for this session yet.</p>`;
         return;
       }
-      const W = 720, H = 240, padL = 54, padR = 20, padT = 18, padB = 30;
+      const W = 740, H = 265, padL = 62, padR = 22, padT = 18, padB = 42;
       let cum = 0;
-      const pts = [{ seq: 0, cum: 0 }];
-      trades.forEach(t => { cum += t.net_pnl; pts.push({ seq: t.seq, cum, trade: t }); });
+      const pts = [{ seq: 0, cum: 0, ts: trades[0].entry_ts.slice(0, 5) }];
+      trades.forEach(t => {
+        cum = +(cum + t.net_pnl).toFixed(2);
+        pts.push({ seq: t.seq, cum, ts: t.entry_ts.slice(0, 5), trade: t });
+      });
+
       const vals = pts.map(p => p.cum);
-      const minV = Math.min(0, ...vals) - 50;
-      const maxV = Math.max(100, ...vals) + 60;
+      const rawMin = Math.min(0, ...vals);
+      const rawMax = Math.max(100, ...vals);
+      const span = Math.max(200, rawMax - rawMin);
+      const step = span > 1500 ? 500 : (span > 700 ? 250 : 100);
+      const minV = Math.floor((rawMin - 40) / step) * step;
+      const maxV = Math.ceil((rawMax + 50) / step) * step;
+
       const xOf = i => padL + (i / (pts.length - 1)) * (W - padL - padR);
       const yOf = v => padT + ((maxV - v) / (maxV - minV)) * (H - padT - padB);
-      const pathD = pts.map((p, i) => `${i === 0 ? "M" : "L"}${xOf(i).toFixed(1)},${yOf(p.cum).toFixed(1)}`).join(" ");
+      const zeroY = yOf(0);
+
+      // Y-axis grid levels
+      let yGridHtml = "";
+      for (let gv = minV; gv <= maxV; gv += step) {
+        const gy = yOf(gv).toFixed(1);
+        const isZero = gv === 0;
+        const lbl = gv === 0 ? "$0" : (gv > 0 ? `+$${gv}` : `-$${Math.abs(gv)}`);
+        yGridHtml += `
+          <line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="${isZero ? '#64748b' : '#1e293b'}" stroke-dasharray="${isZero ? '4,3' : '2,3'}" stroke-width="${isZero ? '1.3' : '1'}" />
+          <text x="${padL - 8}" y="${(Number(gy) + 4).toFixed(1)}" text-anchor="end" fill="${isZero ? '#e2e8f0' : '#94a3b8'}" font-size="11" font-family="monospace">${lbl}</text>
+        `;
+      }
+
+      // X-axis tick levels (Trade # & Timestamp)
+      const xStep = Math.max(1, Math.ceil((pts.length - 1) / 7));
+      let xGridHtml = "";
+      for (let i = 0; i < pts.length; i += xStep) {
+        const gx = xOf(i).toFixed(1);
+        const lbl = i === 0 ? "Start" : `#${pts[i].seq}`;
+        xGridHtml += `
+          <line x1="${gx}" y1="${padT}" x2="${gx}" y2="${H - padB}" stroke="#1e293b" stroke-dasharray="2,3" />
+          <text x="${gx}" y="${H - padB + 15}" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">${lbl}</text>
+          <text x="${gx}" y="${H - padB + 28}" text-anchor="middle" fill="#64748b" font-size="10" font-family="monospace">${pts[i].ts}</text>
+        `;
+      }
+      if ((pts.length - 1) % xStep !== 0) {
+        const lastI = pts.length - 1;
+        const gx = xOf(lastI).toFixed(1);
+        xGridHtml += `
+          <line x1="${gx}" y1="${padT}" x2="${gx}" y2="${H - padB}" stroke="#1e293b" stroke-dasharray="2,3" />
+          <text x="${gx}" y="${H - padB + 15}" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">#${pts[lastI].seq}</text>
+          <text x="${gx}" y="${H - padB + 28}" text-anchor="middle" fill="#64748b" font-size="10" font-family="monospace">${pts[lastI].ts}</text>
+        `;
+      }
+
+      // Red when negative, Green when positive line segments (interpolated at $0)
+      let segsHtml = "";
+      for (let i = 0; i < pts.length - 1; i++) {
+        const x1 = xOf(i), y1 = yOf(pts[i].cum), v1 = pts[i].cum;
+        const x2 = xOf(i + 1), y2 = yOf(pts[i + 1].cum), v2 = pts[i + 1].cum;
+        if ((v1 >= 0 && v2 >= 0) || (v1 < 0 && v2 < 0)) {
+          const col = (v1 >= 0 && v2 >= 0) ? "#34d399" : "#fb7185";
+          segsHtml += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-width="2.4" stroke-linecap="round" />`;
+        } else {
+          const ratio = (0 - v1) / (v2 - v1);
+          const xm = x1 + ratio * (x2 - x1);
+          const c1 = v1 >= 0 ? "#34d399" : "#fb7185";
+          const c2 = v2 >= 0 ? "#34d399" : "#fb7185";
+          segsHtml += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${xm.toFixed(1)}" y2="${zeroY.toFixed(1)}" stroke="${c1}" stroke-width="2.4" stroke-linecap="round" />`;
+          segsHtml += `<line x1="${xm.toFixed(1)}" y1="${zeroY.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c2}" stroke-width="2.4" stroke-linecap="round" />`;
+        }
+      }
 
       const circles = pts.slice(1).map((p, idx) => {
         const t = p.trade;
@@ -465,12 +569,11 @@
       }).join("");
 
       wrap.innerHTML = `
-        <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[520px] h-auto">
-          <line x1="${padL}" y1="${yOf(0).toFixed(1)}" x2="${W - padR}" y2="${yOf(0).toFixed(1)}" stroke="#475569" stroke-dasharray="3,3" />
-          <path d="${pathD}" fill="none" stroke="#38bdf8" stroke-width="2.2" />
+        <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[560px] h-auto">
+          ${yGridHtml}
+          ${xGridHtml}
+          ${segsHtml}
           ${circles}
-          <text x="${padL}" y="${H - 6}" fill="#94a3b8" font-size="11" font-family="monospace">${trades[0].entry_ts}</text>
-          <text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#94a3b8" font-size="11" font-family="monospace">${trades[trades.length - 1].exit_ts}</text>
         </svg>
       `;
 
@@ -482,6 +585,100 @@
           const lvls = (t.matched_levels || []).map(l => `${l.pillar}@${l.price}`).join(", ") || "No level matched";
           document.getElementById("chartReadout").innerHTML =
             `<strong>#${t.seq}</strong> [${t.entry_ts}→${t.exit_ts}] · <strong>${t.contract} ${t.dir}</strong> (${t.entry_type}) @ ${t.entry_px} → ${t.exit_px} · Net: <strong>${fmtUsd(t.net_pnl)}</strong> · ${t.exit_reason} · Levels: <em>${lvls}</em>`;
+        });
+      });
+    }
+
+    function renderCalendar() {
+      const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+      document.getElementById("calMonthLabel").textContent = `${monthNames[calMonth]} ${calYear}`;
+
+      const byDate = {};
+      let monthPnl = 0, monthTrades = 0;
+      const prefix = `${calYear}-${String(calMonth + 1).padStart(2, "0")}`;
+      allSessions.forEach(s => {
+        byDate[s.session_date] = s;
+        if (s.session_date.startsWith(prefix)) {
+          monthPnl += Number(s.net_pnl || 0);
+          monthTrades += Number(s.trade_count || 0);
+        }
+      });
+
+      const sumPill = document.getElementById("calMonthSummary");
+      sumPill.textContent = `${fmtUsd(monthPnl)} · ${monthTrades} trades`;
+      sumPill.style.color = monthPnl >= 0 ? "#34d399" : "#fb7185";
+
+      const firstDow = new Date(calYear, calMonth, 1).getDay();
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+
+      let cells = [];
+      for (let i = 0; i < firstDow; i++) cells.push(null);
+      for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+      while (cells.length % 7 !== 0) cells.push(null);
+
+      let rowsHtml = "";
+      for (let w = 0; w < cells.length; w += 7) {
+        const weekSlice = cells.slice(w, w + 7);
+        let wkPnl = 0, wkTrades = 0;
+        const dayCellsHtml = weekSlice.map(day => {
+          if (!day) {
+            return `<div class="h-20 rounded-lg bg-slate-900/30 border border-slate-800/40"></div>`;
+          }
+          const dateStr = `${prefix}-${String(day).padStart(2, "0")}`;
+          const sess = byDate[dateStr];
+          const isSelected = dateStr === currentSessionDate;
+          if (!sess || sess.trade_count === 0) {
+            return `
+              <div class="h-20 rounded-lg surface p-2 flex flex-col justify-between ${isSelected ? 'ring-1 ring-sky-400' : ''}">
+                <span class="text-xs font-mono text-slate-500">${day}</span>
+                <span class="text-[11px] text-slate-600">—</span>
+              </div>
+            `;
+          }
+          const pnl = Number(sess.net_pnl);
+          wkPnl += pnl;
+          wkTrades += Number(sess.trade_count);
+          const pos = pnl >= 0;
+          const cls = pos
+            ? "bg-emerald-500/15 border-emerald-500/40 hover:bg-emerald-500/25"
+            : "bg-rose-500/15 border-rose-500/40 hover:bg-rose-500/25";
+          return `
+            <button data-cal-date="${dateStr}" class="text-left h-20 rounded-lg border p-2 flex flex-col justify-between transition cursor-pointer ${cls} ${isSelected ? 'ring-2 ring-sky-400' : ''}">
+              <span class="text-xs font-mono text-slate-200">${day}</span>
+              <div>
+                <div class="text-xs sm:text-sm font-mono font-bold ${pos ? 'text-emerald-300' : 'text-rose-300'}">${fmtCompactUsd(pnl)}</div>
+                <div class="text-[11px] text-slate-300">${sess.trade_count} trades</div>
+              </div>
+            </button>
+          `;
+        }).join("");
+
+        const wkPos = wkPnl >= 0;
+        const wkHtml = `
+          <div class="h-20 rounded-lg surface p-2 flex flex-col justify-between border border-slate-800">
+            <span class="text-[11px] text-slate-400">Week ${w / 7 + 1}</span>
+            <div>
+              <div class="text-xs font-mono font-bold ${wkTrades ? (wkPos ? 'text-emerald-300' : 'text-rose-300') : 'text-slate-500'}">${wkTrades ? fmtCompactUsd(wkPnl) : '$0'}</div>
+              <div class="text-[11px] text-slate-400">${wkTrades} trades</div>
+            </div>
+          </div>
+        `;
+        rowsHtml += `<div class="grid grid-cols-8 gap-2 min-w-[640px]">${dayCellsHtml}${wkHtml}</div>`;
+      }
+
+      const headers = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Weekly"]
+        .map(h => `<div class="text-xs font-semibold text-slate-400 text-center pb-1">${h}</div>`).join("");
+
+      document.getElementById("pnlCalendarWrap").innerHTML = `
+        <div class="space-y-2">
+          <div class="grid grid-cols-8 gap-2 min-w-[640px]">${headers}</div>
+          ${rowsHtml}
+        </div>
+      `;
+
+      document.querySelectorAll("[data-cal-date]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          loadSessionDetail(btn.getAttribute("data-cal-date"));
         });
       });
     }
@@ -903,6 +1100,17 @@
 
     document.getElementById("fetchEsCharmBtn").addEventListener("click", () => fetchCharm("ES"));
     document.getElementById("fetchNqCharmBtn").addEventListener("click", () => fetchCharm("NQ"));
+
+    document.getElementById("calPrevBtn").addEventListener("click", () => {
+      calMonth--;
+      if (calMonth < 0) { calMonth = 11; calYear--; }
+      renderCalendar();
+    });
+    document.getElementById("calNextBtn").addEventListener("click", () => {
+      calMonth++;
+      if (calMonth > 11) { calMonth = 0; calYear++; }
+      renderCalendar();
+    });
 
     loadSessions();
   </script>
