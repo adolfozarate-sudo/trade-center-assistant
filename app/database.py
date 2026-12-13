@@ -2,7 +2,8 @@ import os
 import sqlite3
 from pathlib import Path
 
-DATA_DIR = Path(os.environ.get("TCA_DATA_DIR", "/home/antigravity/trade-center-assistant/data"))
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = Path(os.environ.get("TCA_DATA_DIR", str(BASE_DIR / "data")))
 SCREENSHOT_DIR = DATA_DIR / "screenshots"
 DB_PATH = DATA_DIR / "journal.db"
 
