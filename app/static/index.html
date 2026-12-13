@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trade Center Assistant — ThinkCentre Home Lab</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0b0f17; color: #e2e8f0; }
+    .card { background: #111827; border: 1px solid #1f2937; }
+    .surface { background: #0d1320; border: 1px solid #1f2937; }
+  </style>
+</head>
+<body class="min-h-screen antialiased p-3 sm:p-6">
+  <div class="max-w-7xl mx-auto space-y-5">
+
+    <!-- Header -->
+    <header class="card rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">THINKCENTRE SELF-HOSTED</span>
+          <select id="sessionSelect" class="px-2.5 py-1 rounded-lg text-xs font-mono bg-slate-900 border border-slate-700 text-slate-200"></select>
+          <span id="microGatePill" class="px-2.5 py-0.5 rounded-full text-xs font-mono border"></span>
+        </div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Trade Center Assistant · Level Confluence &amp; Discipline Lab</h1>
+        <p class="text-xs text-slate-400">Tradovate &amp; TopstepX CSV Forensics · PDH/PDL &amp; Weekly Levels · LVLS · Rocket Scooter · WSGTA 25 Rules</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+          + Upload CSV (Tradovate / TopstepX)
+          <input id="csvInput" type="file" accept=".csv" multiple class="hidden" />
+        </label>
+        <button id="openSettingsBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+          Guardrails ($600 / $1,200 / $200)
+        </button>
+      </div>
+    </header>
+
+    <div id="importBanner" class="hidden px-4 py-2.5 rounded-lg text-xs font-mono bg-emerald-950/60 border border-emerald-700 text-emerald-200"></div>
+
+    <!-- Tabs -->
+    <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap border-b border-slate-800 text-xs font-medium">
+      <button data-tab="overview" class="tab-btn px-4 py-2.5 rounded-t-lg bg-[#111827] border border-b-0 border-slate-800 text-white font-semibold">1. Command &amp; Edge Forensics</button>
+      <button data-tab="discipline" class="tab-btn px-4 py-2.5 rounded-t-lg text-slate-400 hover:text-white">2. WSGTA &amp; Micro-Gate Audit</button>
+      <button data-tab="levels" class="tab-btn px-4 py-2.5 rounded-t-lg text-slate-400 hover:text-white">3. Levels &amp; Chart Screenshots</button>
+      <button data-tab="tradelog" class="tab-btn px-4 py-2.5 rounded-t-lg text-slate-400 hover:text-white">4. Forensic Trade Log &amp; Tagger</button>
+    </nav>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5" id="kpiGrid"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 card rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Intraday Cumulative Net P&amp;L Curve</h2>
+              <p class="text-xs text-slate-400">Hover or click any trade node to inspect OCO target/stop, slippage, and matched key levels</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs text-slate-300">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Win</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"></span> Loss</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Market Order</span>
+            </div>
+          </div>
+          <div id="equityChartWrap" class="w-full overflow-x-auto"></div>
+          <div id="chartReadout" class="text-xs font-mono px-3 py-2 rounded-lg surface text-slate-300">
+            Hover or click any point on the curve to inspect execution details.
+          </div>
+        </div>
+
+        <div class="card rounded-xl p-4 space-y-3">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Instrument Edge Split (ES · NQ · NG · GC)</h2>
+            <p class="text-xs text-slate-400">Grouped by root futures contract (Micros + Minis combined)</p>
+          </div>
+          <div id="instrumentCards" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DISCIPLINE AUDIT -->
+    <section id="tab-discipline" class="hidden space-y-4">
+      <div class="card rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold text-white">Automated WSGTA 25-Rule &amp; Personal Guardrail Audit</h2>
+            <p class="text-xs text-slate-400">Checks Micros-until-+$200 gate, -$600 max loss, +$1,200 daily goal, 3-loss pause, and Rule #2/#4</p>
+          </div>
+          <span id="auditScorePill" class="px-3 py-1 rounded-lg text-xs font-mono font-semibold surface"></span>
+        </div>
+        <div id="ruleCards" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LEVELS & SCREENSHOTS -->
+    <section id="tab-levels" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Pre-Market Prep & Level Form -->
+        <div class="card rounded-xl p-4 space-y-4">
+          <div class="space-y-2.5">
+            <h2 class="text-sm font-semibold text-white">Add Key Level (PDH/PDL · Weekly · LVLS · RS)</h2>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <label class="block text-slate-400 mb-1">Symbol</label>
+                <select id="lvlSym" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700">
+                  <option value="ES">ES / MES</option>
+                  <option value="NQ">NQ / MNQ</option>
+                  <option value="NG">NG / MNG</option>
+                  <option value="GC">GC / MGC</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">Price</label>
+                <input id="lvlPrice" type="number" step="0.001" placeholder="7051.50" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono" />
+              </div>
+            </div>
+            <div class="text-xs">
+              <label class="block text-slate-400 mb-1">Pillar</label>
+              <select id="lvlPillar" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700">
+                <option value="PDH/PDL">PDH / PDL (Prior Day High/Low)</option>
+                <option value="Weekly H/L">Weekly High / Low</option>
+                <option value="LVLS (Desiano)">Vincent Desiano · LVLS Key Level</option>
+                <option value="Rocket Scooter">Rocket Scooter · MM Hedging / Liquidity</option>
+                <option value="WSGTA Pivot/EMA">WSGTA · Pivot Point / VWAP / EMA</option>
+              </select>
+            </div>
+            <div class="text-xs">
+              <label class="block text-slate-400 mb-1">Notes / MM Thesis</label>
+              <input id="lvlLabel" type="text" placeholder="e.g. Prior Day High + HP Wall" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700" />
+            </div>
+            <button id="addLvlBtn" class="w-full py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+              + Save Key Level
+            </button>
+          </div>
+
+          <div class="border-t border-slate-800 pt-3 space-y-2.5 text-xs">
+            <h3 class="font-semibold text-white">Pre-Market Gatekeeper</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-slate-400 mb-1">Sleep (1-10)</label>
+                <input id="prepSleep" type="number" min="1" max="10" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700" />
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">Focus (1-10)</label>
+                <input id="prepFocus" type="number" min="1" max="10" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700" />
+              </div>
+            </div>
+            <input id="prepNews" type="text" placeholder="News events (e.g. 08:30 CPI / FOMC)" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700" />
+            <textarea id="prepNotes" rows="3" placeholder="Session plan & No-Trade Zone..." class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700"></textarea>
+            <button id="savePrepBtn" class="w-full py-1.5 rounded-lg font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white">Save Session Prep</button>
+          </div>
+        </div>
+
+        <!-- Levels Table + Screenshot Gallery -->
+        <div class="lg:col-span-2 space-y-4">
+          <div class="card rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-sm font-semibold text-white">Active Session Levels &amp; Trade Confluence</h2>
+              <span id="confluencePill" class="text-xs font-mono px-2.5 py-1 rounded surface text-slate-300"></span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-800 text-slate-400">
+                    <th class="py-2 pr-3">Sym</th>
+                    <th class="py-2 pr-3">Price</th>
+                    <th class="py-2 pr-3">Pillar</th>
+                    <th class="py-2 pr-3">Thesis</th>
+                    <th class="py-2 pr-3 text-right">Trades Near</th>
+                    <th class="py-2 pr-3 text-right">Net P&amp;L</th>
+                    <th class="py-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="levelTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Chart Screenshots (Cmd+V Paste or Upload) -->
+          <div class="card rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-semibold text-white">Chart Screenshots (Paste with Cmd+V or Upload)</h2>
+                <p class="text-xs text-slate-400">Save your pre-market PDH/PDL/Weekly/LVLS/Rocket Scooter chart snapshots directly to ThinkCentre</p>
+              </div>
+              <label class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
+                + Upload Image
+                <input id="ssInput" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+            <div id="screenshotGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: FORENSIC TRADE LOG -->
+    <section id="tab-tradelog" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 card rounded-xl p-4 space-y-3 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-white">Forensic Trade Log</h2>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <select id="filterSym" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700">
+                <option value="ALL">All Symbols</option>
+                <option value="ES">ES / MES</option>
+                <option value="NQ">NQ / MNQ</option>
+                <option value="NG">NG / MNG</option>
+                <option value="GC">GC / MGC</option>
+              </select>
+              <select id="filterFlag" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700">
+                <option value="ALL">All Executions</option>
+                <option value="AVERAGED">Concurrent / Averaged</option>
+                <option value="MARKET">Market Orders</option>
+                <option value="TRAILED">Trailed Profit Stops</option>
+                <option value="SLIPPED">Slipped Stops</option>
+              </select>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse whitespace-nowrap">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-2 pr-2">#</th>
+                  <th class="py-2 pr-2">Time</th>
+                  <th class="py-2 pr-2">Contract / Side</th>
+                  <th class="py-2 pr-2">Entry → Exit</th>
+                  <th class="py-2 pr-2">Exit Type</th>
+                  <th class="py-2 pr-2 text-right">Slip</th>
+                  <th class="py-2 pr-2 text-right">Net P&amp;L</th>
+                  <th class="py-2">Setup Tag</th>
+                </tr>
+              </thead>
+              <tbody id="tradeTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card rounded-xl p-4 space-y-3">
+          <div class="border-b border-slate-800 pb-2">
+            <h2 class="text-sm font-semibold text-white" id="drawerTitle">Select a Trade to Journal</h2>
+            <p class="text-xs text-slate-400" id="drawerSub">Click any row to tag setup, MM liquidity reaction, and discipline notes.</p>
+          </div>
+          <div id="drawerBody" class="space-y-3 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div class="card rounded-xl p-5 max-w-md w-full space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 class="text-sm font-bold text-white">Trading Guardrails &amp; Commission Settings</h3>
+        <button id="closeSettingsBtn" class="text-xs text-slate-400 hover:text-white">Close</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Max Daily Loss ($)</label>
+          <input id="setMaxLoss" type="number" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Daily Profit Goal ($)</label>
+          <input id="setGoal" type="number" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Consecutive Loss Pause</label>
+          <input id="setConsec" type="number" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Micros → Minis Unlock ($)</label>
+          <input id="setMicroUnlock" type="number" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Mini RT Fee ($)</label>
+          <input id="setMiniFee" type="number" step="0.01" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Micro RT Fee ($)</label>
+          <input id="setMicroFee" type="number" step="0.01" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+        </div>
+      </div>
+      <button id="saveSettingsBtn" class="w-full py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Save Guardrails</button>
+    </div>
+  </div>
+
+  <script>
+    let currentSessionDate = null;
+    let sessionData = null;
+    let selectedTradeId = null;
+
+    function fmtUsd(v) {
+      const sign = v >= 0 ? "+" : "-";
+      return sign + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    async function loadSessions() {
+      const res = await fetch("/api/sessions");
+      const sessions = await res.json();
+      const sel = document.getElementById("sessionSelect");
+      if (!sessions.length) {
+        const today = new Date().toISOString().slice(0, 10);
+        sel.innerHTML = `<option value="${today}">${today} (0 trades)</option>`;
+        currentSessionDate = today;
+      } else {
+        sel.innerHTML = sessions.map(s =>
+          `<option value="${s.session_date}">${s.session_date} · ${s.trade_count} trades (${fmtUsd(s.net_pnl)})</option>`
+        ).join("");
+        if (!currentSessionDate || !sessions.some(s => s.session_date === currentSessionDate)) {
+          currentSessionDate = sessions[0].session_date;
+        }
+        sel.value = currentSessionDate;
+      }
+      await loadSessionDetail(currentSessionDate);
+    }
+
+    async function loadSessionDetail(dateStr) {
+      currentSessionDate = dateStr;
+      const res = await fetch(`/api/session/${dateStr}`);
+      sessionData = await res.json();
+      if (sessionData.trades.length && !sessionData.trades.some(t => t.id === selectedTradeId)) {
+        selectedTradeId = sessionData.trades[0].id;
+      }
+      renderAll();
+    }
+
+    function renderAll() {
+      if (!sessionData) return;
+      renderOverview();
+      renderDiscipline();
+      renderLevelsAndPrep();
+      renderScreenshots();
+      renderTradeLog();
+    }
+
+    function renderOverview() {
+      const { trades, audit, settings } = sessionData;
+      const goal = parseFloat(settings.daily_profit_goal || 1200);
+      const maxLoss = parseFloat(settings.max_daily_loss || -600);
+      const microGate = parseFloat(settings.micro_unlock_pnl || 200);
+      const wr = audit.trade_count ? ((audit.win_count / audit.trade_count) * 100).toFixed(1) : "0.0";
+
+      const unlocked = audit.net_pnl >= microGate;
+      const gatePill = document.getElementById("microGatePill");
+      gatePill.textContent = unlocked
+        ? `MINIS UNLOCKED (Net >= +$${microGate})`
+        : `MICROS ONLY (Need +$${Math.max(0, microGate - audit.net_pnl).toFixed(0)} more)`;
+      gatePill.className = unlocked
+        ? "px-2.5 py-0.5 rounded-full text-xs font-mono border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+        : "px-2.5 py-0.5 rounded-full text-xs font-mono border border-amber-500/40 bg-amber-500/15 text-amber-300";
+
+      const wins = trades.filter(t => t.net_pnl >= 0);
+      const losses = trades.filter(t => t.net_pnl < 0);
+      const sumW = wins.reduce((a, t) => a + t.net_pnl, 0);
+      const sumL = Math.abs(losses.reduce((a, t) => a + t.net_pnl, 0));
+      const pf = sumL > 0 ? (sumW / sumL).toFixed(2) : "∞";
+
+      const goalPct = Math.min(100, Math.max(0, Math.round((audit.net_pnl / goal) * 100)));
+
+      const kpis = [
+        {
+          title: `Net P&L (Goal +$${goal} / Stop -$${Math.abs(maxLoss)})`,
+          val: fmtUsd(audit.net_pnl),
+          color: audit.net_pnl >= 0 ? "#34d399" : "#fb7185",
+          sub: `${goalPct}% of daily goal · Gross ${fmtUsd(audit.gross_pnl)} · Fees -$${audit.total_fees.toFixed(2)}`
+        },
+        {
+          title: "Win Rate & Profit Factor",
+          val: `${wr}% · ${pf} PF`,
+          color: "#f8fafc",
+          sub: `${audit.win_count}W / ${audit.loss_count}L across ${audit.trade_count} trades`
+        },
+        {
+          title: "Hidden Stop Slippage (Orders.csv)",
+          val: fmtUsd(audit.slip_total),
+          color: audit.slip_total < 0 ? "#fb7185" : "#34d399",
+          sub: `${audit.slip_count} slipped stop-market fills`
+        },
+        {
+          title: "Key Level Confluence",
+          val: `${audit.at_level_count}/${audit.trade_count} at Levels`,
+          color: "#38bdf8",
+          sub: `${audit.multi_pillar_count} multi-pillar setups`
+        }
+      ];
+
+      document.getElementById("kpiGrid").innerHTML = kpis.map(k => `
+        <div class="card rounded-xl p-4 space-y-1">
+          <div class="text-xs text-slate-400">${k.title}</div>
+          <div class="text-xl font-bold font-mono tabular-nums" style="color:${k.color}">${k.val}</div>
+          <div class="text-xs text-slate-400">${k.sub}</div>
+        </div>
+      `).join("");
+
+      // Instrument split
+      const roots = [...new Set(trades.map(t => t.root_sym))];
+      document.getElementById("instrumentCards").innerHTML = roots.length ? roots.map(root => {
+        const list = trades.filter(t => t.root_sym === root);
+        const sNet = list.reduce((a, t) => a + t.net_pnl, 0);
+        const sW = list.filter(t => t.net_pnl >= 0).length;
+        const sWr = ((sW / list.length) * 100).toFixed(1);
+        const micros = list.filter(t => t.is_micro).length;
+        const minis = list.length - micros;
+        return `
+          <div class="p-3 rounded-lg surface space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-white">${root} <span class="text-slate-400 font-normal">(${minis} Mini / ${micros} Micro)</span></span>
+              <span class="font-mono font-bold" style="color:${sNet >= 0 ? '#34d399' : '#fb7185'}">${fmtUsd(sNet)}</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full rounded-full" style="width:${Math.max(8, Math.round(Number(sWr)))}%; background:${sNet >= 0 ? '#10b981' : '#f43f5e'}"></div>
+            </div>
+            <div class="text-xs text-slate-400">Win Rate: <strong class="text-slate-200">${sWr}%</strong> (${sW}W / ${list.length - sW}L)</div>
+          </div>
+        `;
+      }).join("") : `<p class="text-xs text-slate-400">Upload a CSV to see instrument breakdown.</p>`;
+
+      renderEquitySvg();
+    }
+
+    function renderEquitySvg() {
+      const wrap = document.getElementById("equityChartWrap");
+      const trades = sessionData.trades;
+      if (!trades.length) {
+        wrap.innerHTML = `<p class="text-xs text-slate-400 py-8 text-center">No trades for this session yet.</p>`;
+        return;
+      }
+      const W = 720, H = 240, padL = 54, padR = 20, padT = 18, padB = 30;
+      let cum = 0;
+      const pts = [{ seq: 0, cum: 0 }];
+      trades.forEach(t => { cum += t.net_pnl; pts.push({ seq: t.seq, cum, trade: t }); });
+      const vals = pts.map(p => p.cum);
+      const minV = Math.min(0, ...vals) - 50;
+      const maxV = Math.max(100, ...vals) + 60;
+      const xOf = i => padL + (i / (pts.length - 1)) * (W - padL - padR);
+      const yOf = v => padT + ((maxV - v) / (maxV - minV)) * (H - padT - padB);
+      const pathD = pts.map((p, i) => `${i === 0 ? "M" : "L"}${xOf(i).toFixed(1)},${yOf(p.cum).toFixed(1)}`).join(" ");
+
+      const circles = pts.slice(1).map((p, idx) => {
+        const t = p.trade;
+        const fill = t.entry_type === "Market" ? "#fbbf24" : (t.net_pnl >= 0 ? "#34d399" : "#fb7185");
+        return `<circle cx="${xOf(idx + 1).toFixed(1)}" cy="${yOf(p.cum).toFixed(1)}" r="4.8" fill="${fill}" stroke="#111827" stroke-width="1.5" class="cursor-pointer eq-node" data-id="${t.id}" />`;
+      }).join("");
+
+      wrap.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[520px] h-auto">
+          <line x1="${padL}" y1="${yOf(0).toFixed(1)}" x2="${W - padR}" y2="${yOf(0).toFixed(1)}" stroke="#475569" stroke-dasharray="3,3" />
+          <path d="${pathD}" fill="none" stroke="#38bdf8" stroke-width="2.2" />
+          ${circles}
+          <text x="${padL}" y="${H - 6}" fill="#94a3b8" font-size="11" font-family="monospace">${trades[0].entry_ts}</text>
+          <text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="#94a3b8" font-size="11" font-family="monospace">${trades[trades.length - 1].exit_ts}</text>
+        </svg>
+      `;
+
+      wrap.querySelectorAll(".eq-node").forEach(n => {
+        n.addEventListener("mouseenter", () => {
+          const id = Number(n.getAttribute("data-id"));
+          const t = trades.find(x => x.id === id);
+          if (!t) return;
+          const lvls = (t.matched_levels || []).map(l => `${l.pillar}@${l.price}`).join(", ") || "No level matched";
+          document.getElementById("chartReadout").innerHTML =
+            `<strong>#${t.seq}</strong> [${t.entry_ts}→${t.exit_ts}] · <strong>${t.contract} ${t.dir}</strong> (${t.entry_type}) @ ${t.entry_px} → ${t.exit_px} · Net: <strong>${fmtUsd(t.net_pnl)}</strong> · ${t.exit_reason} · Levels: <em>${lvls}</em>`;
+        });
+      });
+    }
+
+    function renderDiscipline() {
+      const { rules } = sessionData.audit;
+      const passCount = rules.filter(r => r.status === "PASS").length;
+      document.getElementById("auditScorePill").textContent = `${passCount}/${rules.length} Guardrails Passed`;
+
+      document.getElementById("ruleCards").innerHTML = rules.map(r => {
+        const badgeCls = r.status === "PASS"
+          ? "text-emerald-300 border-emerald-500/40 bg-emerald-500/10"
+          : (r.status === "VIOLATION" ? "text-rose-300 border-rose-500/40 bg-rose-500/10" : "text-amber-300 border-amber-500/40 bg-amber-500/10");
+        return `
+          <div class="p-4 rounded-xl surface space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-xs sm:text-sm text-white">${r.title}</span>
+              <span class="px-2 py-0.5 rounded text-xs font-mono font-bold border ${badgeCls}">${r.status}</span>
+            </div>
+            <p class="text-xs text-slate-200">${r.finding}</p>
+            <p class="text-xs text-slate-400"><strong>Action:</strong> ${r.advice}</p>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderLevelsAndPrep() {
+      const { levels, trades, session, audit } = sessionData;
+      document.getElementById("prepSleep").value = session.sleep_score ?? 8;
+      document.getElementById("prepFocus").value = session.focus_score ?? 8;
+      document.getElementById("prepNews").value = session.news_events || "";
+      document.getElementById("prepNotes").value = session.premarket_notes || "";
+
+      document.getElementById("confluencePill").textContent =
+        `${audit.at_level_count}/${audit.trade_count} Trades Near Levels · ${audit.multi_pillar_count} Multi-Pillar`;
+
+      const tolMap = { ES: 1.5, NQ: 5.0, NG: 0.025, GC: 2.5 };
+      document.getElementById("levelTableBody").innerHTML = levels.map(l => {
+        const tol = tolMap[l.symbol] || 2.0;
+        const near = trades.filter(t => t.root_sym === l.symbol && Math.abs(t.entry_px - l.price) <= tol);
+        const nearNet = near.reduce((a, t) => a + t.net_pnl, 0);
+        return `
+          <tr class="border-b border-slate-800/80">
+            <td class="py-2 pr-3 font-bold text-white">${l.symbol}</td>
+            <td class="py-2 pr-3 font-mono text-slate-200">${l.price}</td>
+            <td class="py-2 pr-3"><span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700">${l.pillar}</span></td>
+            <td class="py-2 pr-3 text-slate-400">${l.label}</td>
+            <td class="py-2 pr-3 text-right font-mono">${near.length}</td>
+            <td class="py-2 pr-3 text-right font-mono font-semibold" style="color:${nearNet >= 0 ? '#34d399' : '#fb7185'}">${near.length ? fmtUsd(nearNet) : '—'}</td>
+            <td class="py-2 text-right"><button data-del-lvl="${l.id}" class="text-slate-400 hover:text-rose-400">Delete</button></td>
+          </tr>
+        `;
+      }).join("");
+
+      document.querySelectorAll("[data-del-lvl]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          await fetch(`/api/levels/${btn.getAttribute("data-del-lvl")}`, { method: "DELETE" });
+          await loadSessionDetail(currentSessionDate);
+        });
+      });
+    }
+
+    function renderScreenshots() {
+      const grid = document.getElementById("screenshotGrid");
+      const list = sessionData.screenshots || [];
+      grid.innerHTML = list.length ? list.map(s => `
+        <div class="rounded-lg surface overflow-hidden border border-slate-800">
+          <img src="/api/screenshots/${s.filename}" alt="${s.caption || 'Chart'}" class="w-full h-44 object-cover" />
+          <div class="p-2 flex items-center justify-between text-xs">
+            <span class="text-slate-300 truncate">${s.caption || s.filename}</span>
+            <button data-del-ss="${s.id}" class="text-slate-400 hover:text-rose-400">Delete</button>
+          </div>
+        </div>
+      `).join("") : `<div class="col-span-2 p-6 text-center text-xs text-slate-400 surface rounded-lg border border-dashed border-slate-700">Press <strong>Cmd+V / Ctrl+V</strong> anywhere on this page to paste a chart screenshot, or click Upload Image.</div>`;
+
+      grid.querySelectorAll("[data-del-ss]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          await fetch(`/api/screenshots/${btn.getAttribute("data-del-ss")}`, { method: "DELETE" });
+          await loadSessionDetail(currentSessionDate);
+        });
+      });
+    }
+
+    function renderTradeLog() {
+      const symF = document.getElementById("filterSym").value;
+      const flagF = document.getElementById("filterFlag").value;
+      const filtered = sessionData.trades.filter(t => {
+        if (symF !== "ALL" && t.root_sym !== symF) return false;
+        if (flagF === "AVERAGED" && t.concurrent_open === 0) return false;
+        if (flagF === "MARKET" && t.entry_type !== "Market") return false;
+        if (flagF === "TRAILED" && !t.exit_reason.includes("Trailed") && !t.exit_reason.includes("DOM")) return false;
+        if (flagF === "SLIPPED" && t.slip_usd >= 0) return false;
+        return true;
+      });
+
+      document.getElementById("tradeTableBody").innerHTML = filtered.map(t => {
+        const autoTag = t.setup_tag || ((t.matched_levels && t.matched_levels[0]?.pillar) || "Untagged");
+        const isSel = t.id === selectedTradeId;
+        return `
+          <tr data-tid="${t.id}" class="border-b border-slate-800/80 cursor-pointer hover:bg-slate-900/70 ${isSel ? 'bg-slate-900' : ''}">
+            <td class="py-2 pr-2 font-mono text-slate-400">${t.seq}</td>
+            <td class="py-2 pr-2 font-mono">${t.entry_ts} <span class="text-slate-500">(${t.hold_sec}s)</span></td>
+            <td class="py-2 pr-2 font-semibold">${t.contract} <span style="color:${t.dir==='LONG'?'#34d399':'#fb7185'}">${t.dir}</span> ${t.concurrent_open > 0 ? '<span class="text-amber-400">⚡+' + t.concurrent_open + '</span>' : ''}</td>
+            <td class="py-2 pr-2 font-mono">${t.entry_px} → ${t.exit_px}</td>
+            <td class="py-2 pr-2 text-slate-300">${t.entry_type === 'Market' ? '<span class="text-amber-400">MKT · </span>' : ''}${t.exit_reason}</td>
+            <td class="py-2 pr-2 text-right font-mono" style="color:${t.slip_usd < 0 ? '#fb7185' : '#64748b'}">${t.slip_usd < 0 ? fmtUsd(t.slip_usd) : '—'}</td>
+            <td class="py-2 pr-2 text-right font-mono font-bold" style="color:${t.net_pnl >= 0 ? '#34d399' : '#fb7185'}">${fmtUsd(t.net_pnl)}</td>
+            <td class="py-2"><span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700">${autoTag}</span></td>
+          </tr>
+        `;
+      }).join("");
+
+      document.querySelectorAll("[data-tid]").forEach(r => {
+        r.addEventListener("click", () => {
+          selectedTradeId = Number(r.getAttribute("data-tid"));
+          renderTradeLog();
+        });
+      });
+
+      renderDrawer();
+    }
+
+    function renderDrawer() {
+      const t = sessionData.trades.find(x => x.id === selectedTradeId);
+      if (!t) {
+        document.getElementById("drawerBody").innerHTML = `<p class="text-slate-400">No trade selected.</p>`;
+        return;
+      }
+      document.getElementById("drawerTitle").textContent = `Trade #${t.seq} · ${t.contract} ${t.dir} (${fmtUsd(t.net_pnl)})`;
+      document.getElementById("drawerSub").textContent = `${t.session_date} ${t.entry_ts} → ${t.exit_ts} (${t.hold_sec}s)`;
+
+      const setups = [
+        "9 & 15 EMA Trend (WSGTA)",
+        "30/65/200 EMA & Pivot Scalp (WSGTA)",
+        "LVLS Break & Retest (Desiano)",
+        "Rocket Scooter HP / Liquidity Sweep",
+        "PDH / PDL / Weekly H/L Reversal",
+        "WSGTA FFMA (Extreme Reversal)",
+        "WSGTA Base / DB-DT",
+        "Other Play / Discretionary"
+      ];
+      const mms = [
+        "Hedge Pressure Hold / Bounce",
+        "Stop-Hunt Sweep & Reclaim",
+        "Gamma Wall Rejection",
+        "VWAP / Pivot Magnet",
+        "Inside No-Trade Zone (Chop)"
+      ];
+      const psychs = [
+        "Disciplined / A+ Plan",
+        "Rule #4 Good Stop Trail",
+        "Rule #2 Averaged Into Position",
+        "Micros-First Rule Violation",
+        "Rule #13 Revenge / Chased Market",
+        "Exited Too Early"
+      ];
+
+      document.getElementById("drawerBody").innerHTML = `
+        <div class="p-3 rounded-lg surface font-mono space-y-1 text-xs">
+          <div>Entry: <strong>${t.entry_px}</strong> → Exit: <strong>${t.exit_px}</strong> (${t.pts >= 0 ? '+' : ''}${t.pts} pts)</div>
+          <div>Bracket TP: <strong>${t.tp_px ?? '—'}</strong> · SL: <strong>${t.sl_px ?? '—'}</strong></div>
+          <div>Stop Slip: <strong>${fmtUsd(t.slip_usd)}</strong> · Concurrent: <strong>${t.concurrent_open}</strong></div>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Setup Playbook</label>
+          <select id="dSetup" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700">
+            <option value="">-- Select Setup --</option>
+            ${setups.map(s => `<option value="${s}" ${t.setup_tag === s ? 'selected' : ''}>${s}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">MM / Liquidity Context</label>
+          <select id="dMm" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700">
+            ${mms.map(m => `<option value="${m}" ${t.mm_context === m ? 'selected' : ''}>${m}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Discipline Grade</label>
+          <select id="dPsych" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700">
+            ${psychs.map(p => `<option value="${p}" ${t.psych_grade === p ? 'selected' : ''}>${p}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Journal Notes</label>
+          <textarea id="dNotes" rows="3" class="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700">${t.notes || ""}</textarea>
+        </div>
+        <button id="saveTradeBtn" class="w-full py-2 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Save Trade Entry</button>
+      `;
+
+      document.getElementById("saveTradeBtn").addEventListener("click", async () => {
+        await fetch(`/api/trades/${t.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            setup_tag: document.getElementById("dSetup").value,
+            mm_context: document.getElementById("dMm").value,
+            psych_grade: document.getElementById("dPsych").value,
+            notes: document.getElementById("dNotes").value
+          })
+        });
+        await loadSessionDetail(currentSessionDate);
+      });
+    }
+
+    // Event Listeners
+    document.getElementById("sessionSelect").addEventListener("change", e => loadSessionDetail(e.target.value));
+    document.getElementById("filterSym").addEventListener("change", renderTradeLog);
+    document.getElementById("filterFlag").addEventListener("change", renderTradeLog);
+
+    document.getElementById("csvInput").addEventListener("change", async e => {
+      const files = Array.from(e.target.files);
+      if (!files.length) return;
+      const msgs = [];
+      for (const f of files) {
+        const fd = new FormData();
+        fd.append("file", f);
+        const res = await fetch("/api/import/csv", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) msgs.push(`${f.name}: ERROR ${data.detail}`);
+        else if (data.csv_type === "tradovate_orders") msgs.push(`${f.name}: Matched ${data.matched} OCO brackets`);
+        else msgs.push(`${f.name} (${data.csv_type}): Imported ${data.inserted}/${data.parsed} trades`);
+      }
+      const b = document.getElementById("importBanner");
+      b.textContent = msgs.join(" · ");
+      b.classList.remove("hidden");
+      await loadSessions();
+    });
+
+    document.getElementById("addLvlBtn").addEventListener("click", async () => {
+      const price = parseFloat(document.getElementById("lvlPrice").value);
+      if (isNaN(price)) return;
+      await fetch("/api/levels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_date: currentSessionDate,
+          symbol: document.getElementById("lvlSym").value,
+          price,
+          pillar: document.getElementById("lvlPillar").value,
+          label: document.getElementById("lvlLabel").value
+        })
+      });
+      document.getElementById("lvlPrice").value = "";
+      document.getElementById("lvlLabel").value = "";
+      await loadSessionDetail(currentSessionDate);
+    });
+
+    document.getElementById("savePrepBtn").addEventListener("click", async () => {
+      await fetch(`/api/session/${currentSessionDate}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          account_name: sessionData.session.account_name || "",
+          sleep_score: Number(document.getElementById("prepSleep").value || 8),
+          focus_score: Number(document.getElementById("prepFocus").value || 8),
+          news_events: document.getElementById("prepNews").value,
+          premarket_notes: document.getElementById("prepNotes").value
+        })
+      });
+      await loadSessionDetail(currentSessionDate);
+    });
+
+    async function uploadScreenshotFile(file, caption = "Chart Snapshot") {
+      const fd = new FormData();
+      fd.append("session_date", currentSessionDate);
+      fd.append("caption", caption);
+      fd.append("file", file);
+      await fetch("/api/screenshots", { method: "POST", body: fd });
+      await loadSessionDetail(currentSessionDate);
+    }
+
+    document.getElementById("ssInput").addEventListener("change", e => {
+      if (e.target.files[0]) uploadScreenshotFile(e.target.files[0], e.target.files[0].name);
+    });
+
+    window.addEventListener("paste", e => {
+      const items = e.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type.startsWith("image/")) {
+          const blob = item.getAsFile();
+          if (blob) uploadScreenshotFile(blob, `Pasted Chart ${new Date().toLocaleTimeString()}`);
+        }
+      }
+    });
+
+    // Settings Modal
+    document.getElementById("openSettingsBtn").addEventListener("click", () => {
+      const s = sessionData.settings;
+      document.getElementById("setMaxLoss").value = s.max_daily_loss;
+      document.getElementById("setGoal").value = s.daily_profit_goal;
+      document.getElementById("setConsec").value = s.max_consecutive_losses;
+      document.getElementById("setMicroUnlock").value = s.micro_unlock_pnl;
+      document.getElementById("setMiniFee").value = s.mini_fee_rt;
+      document.getElementById("setMicroFee").value = s.micro_fee_rt;
+      document.getElementById("settingsModal").classList.remove("hidden");
+    });
+    document.getElementById("closeSettingsBtn").addEventListener("click", () => {
+      document.getElementById("settingsModal").classList.add("hidden");
+    });
+    document.getElementById("saveSettingsBtn").addEventListener("click", async () => {
+      await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          settings: {
+            max_daily_loss: document.getElementById("setMaxLoss").value,
+            daily_profit_goal: document.getElementById("setGoal").value,
+            max_consecutive_losses: document.getElementById("setConsec").value,
+            micro_unlock_pnl: document.getElementById("setMicroUnlock").value,
+            mini_fee_rt: document.getElementById("setMiniFee").value,
+            micro_fee_rt: document.getElementById("setMicroFee").value
+          }
+        })
+      });
+      document.getElementById("settingsModal").classList.add("hidden");
+      await loadSessionDetail(currentSessionDate);
+    });
+
+    // Tab switching
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-tab");
+        document.querySelectorAll(".tab-btn").forEach(b => {
+          b.className = b === btn
+            ? "tab-btn px-4 py-2.5 rounded-t-lg bg-[#111827] border border-b-0 border-slate-800 text-white font-semibold"
+            : "tab-btn px-4 py-2.5 rounded-t-lg text-slate-400 hover:text-white";
+        });
+        ["overview", "discipline", "levels", "tradelog"].forEach(id => {
+          document.getElementById("tab-" + id).classList.toggle("hidden", id !== target);
+        });
+      });
+    });
+
+    loadSessions();
+  </script>
+</body>
+</html>

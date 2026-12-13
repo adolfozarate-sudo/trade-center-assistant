@@ -1,0 +1,12 @@
+services:
+  trade-center:
+    build: .
+    container_name: trade-center-assistant
+    restart: unless-stopped
+    ports:
+      - "3080:3080"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TCA_DATA_DIR=/app/data
+      - TZ=America/Chicago
