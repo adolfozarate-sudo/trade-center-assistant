@@ -47,6 +47,7 @@
       <button data-tab="levels" class="tab-btn px-4 py-2.5 rounded-t-lg text-slate-400 hover:text-white">3. Levels &amp; Chart Screenshots</button>
       <button data-tab="tradelog" class="tab-btn px-4 py-2.5 rounded-t-lg text-slate-400 hover:text-white">4. Forensic Trade Log &amp; Tagger</button>
       <button data-tab="chart" class="tab-btn px-4 py-2.5 rounded-t-lg text-slate-400 hover:text-white">5. Candle Chart &amp; Pine Script</button>
+      <button data-tab="business" class="tab-btn px-4 py-2.5 rounded-t-lg text-slate-400 hover:text-white">6. Prop Business &amp; Rules</button>
     </nav>
 
     <!-- TAB 1: OVERVIEW -->
@@ -344,6 +345,140 @@
             <textarea id="pineCodeBox" readonly rows="4" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[11px] text-slate-300"></textarea>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: PROP BUSINESS MODEL & TRADING RULES -->
+    <section id="tab-business" class="hidden space-y-5">
+      <!-- Portfolio Business KPIs -->
+      <div id="bizKpiGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5"></div>
+
+      <!-- Log New Test Purchase + Forward EV Simulator -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="card rounded-xl p-4 space-y-3">
+          <div>
+            <h2 class="text-sm font-semibold text-white">+ Log Prop Evaluation / Test Purchase</h2>
+            <p class="text-xs text-slate-400">Track exact capital spent (promos, resets, rebills, activations) and payouts returned</p>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <div>
+              <label class="block text-slate-400 mb-1">Prop Firm Plan</label>
+              <select id="bizPlanSelect" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700"></select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-slate-400 mb-1">Account Label</label>
+                <input id="bizLabel" type="text" placeholder="e.g. TPT 25K #1" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700" />
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">Purchase Date</label>
+                <input id="bizDate" type="date" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono" />
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-slate-400 mb-1">Eval Paid ($)</label>
+                <input id="bizEvalCost" type="number" step="0.01" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono" />
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">Activation ($)</label>
+                <input id="bizActCost" type="number" step="0.01" value="0" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono" />
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">Initial Status</label>
+                <select id="bizStatus" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700">
+                  <option value="EVALUATION">Evaluation</option>
+                  <option value="FUNDED">Funded</option>
+                  <option value="PAYOUT_TAKEN">Payout Taken</option>
+                  <option value="BLOWN">Blown</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Notes (promo code, account ID, etc.)</label>
+              <input id="bizNotes" type="text" placeholder="e.g. Promo NOFEE40, Tradovate sim" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700" />
+            </div>
+            <button id="addPropAcctBtn" class="w-full py-2 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+              + Record Prop Investment
+            </button>
+          </div>
+        </div>
+
+        <!-- Forward-Looking Investment EV Simulator -->
+        <div class="lg:col-span-2 card rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Investment Expected Value (EV) Simulator</h2>
+              <p class="text-xs text-slate-400">Model your expected return per test before scaling capital across Topstep Combine vs. TPT EOD 25K</p>
+            </div>
+            <select id="simPlanSelect" class="px-2.5 py-1 rounded-lg text-xs bg-slate-900 border border-slate-700 font-semibold"></select>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+            <div>
+              <label class="block text-slate-400 mb-1">Eval Cost ($)</label>
+              <input id="simEvalCost" type="number" step="1" class="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Activation ($)</label>
+              <input id="simActCost" type="number" step="1" class="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Pass Rate (%)</label>
+              <input id="simPassRate" type="number" step="1" min="1" max="100" value="35" class="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Funded→Pay (%)</label>
+              <input id="simPayRate" type="number" step="1" min="1" max="100" value="60" class="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Avg Payout ($)</label>
+              <input id="simAvgPayout" type="number" step="50" value="1500" class="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono" />
+            </div>
+          </div>
+          <div id="simResultsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1"></div>
+          <div id="simFormulaNote" class="text-[11px] font-mono text-slate-400 surface rounded-lg px-3 py-2"></div>
+        </div>
+      </div>
+
+      <!-- Prop Account Ledger Table -->
+      <div class="card rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Prop Accounts &amp; Cash-Flow Ledger</h2>
+            <p class="text-xs text-slate-400">Use 1-click actions to log resets, monthly rebills, activation fees, and payouts as each account progresses</p>
+          </div>
+          <span id="ledgerCountPill" class="text-xs font-mono px-2.5 py-1 rounded surface text-slate-300"></span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse whitespace-nowrap">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400">
+                <th class="py-2 pr-3">Date</th>
+                <th class="py-2 pr-3">Account / Plan</th>
+                <th class="py-2 pr-3">Status</th>
+                <th class="py-2 pr-3 text-right">Eval / Rebills</th>
+                <th class="py-2 pr-3 text-right">Resets</th>
+                <th class="py-2 pr-3 text-right">Activation</th>
+                <th class="py-2 pr-3 text-right">Total Cost</th>
+                <th class="py-2 pr-3 text-right">Payouts</th>
+                <th class="py-2 pr-3 text-right">Net / ROI</th>
+                <th class="py-2">Quick Actions</th>
+              </tr>
+            </thead>
+            <tbody id="propLedgerBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Prop Firm Rulebooks & Per-Plan Realized EV -->
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold text-white">Prop Firm Rulebooks &amp; Plan-Specific EV (Topstep Combine &amp; TPT EOD 25K)</h2>
+            <p class="text-xs text-slate-400">Exact drawdown, consistency, buffer, and payout rules — automatically cross-checked against your session guardrails</p>
+          </div>
+        </div>
+        <div id="propRulesGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
       </div>
     </section>
 
@@ -1069,12 +1204,15 @@
             ? "tab-btn px-4 py-2.5 rounded-t-lg bg-[#111827] border border-b-0 border-slate-800 text-white font-semibold"
             : "tab-btn px-4 py-2.5 rounded-t-lg text-slate-400 hover:text-white";
         });
-        ["overview", "discipline", "levels", "tradelog", "chart"].forEach(id => {
+        ["overview", "discipline", "levels", "tradelog", "chart", "business"].forEach(id => {
           document.getElementById("tab-" + id).classList.toggle("hidden", id !== target);
         });
         if (target === "chart") {
           renderPinePanel();
           loadCandleChart();
+        }
+        if (target === "business") {
+          loadPropBusiness();
         }
       });
     });
@@ -1342,6 +1480,340 @@ if barstate.islast and str.length(i_levels) > 0
       calMonth++;
       if (calMonth > 11) { calMonth = 0; calYear++; }
       renderCalendar();
+    });
+
+    let propBizData = null;
+
+    async function loadPropBusiness() {
+      const res = await fetch("/api/prop/business");
+      propBizData = await res.json();
+      renderPropBusiness();
+    }
+
+    function syncFormCostsFromPlan(selectId, evalInputId, actInputId) {
+      if (!propBizData) return;
+      const pid = Number(document.getElementById(selectId).value);
+      const p = propBizData.plans.find(x => x.id === pid);
+      if (!p) return;
+      document.getElementById(evalInputId).value = p.eval_cost;
+      document.getElementById(actInputId).value = p.activation_fee;
+    }
+
+    function renderEvSimulator() {
+      const evalCost = parseFloat(document.getElementById("simEvalCost").value || 0);
+      const actCost = parseFloat(document.getElementById("simActCost").value || 0);
+      const pPass = Math.max(0.01, Math.min(1, parseFloat(document.getElementById("simPassRate").value || 35) / 100));
+      const pPay = Math.max(0.01, Math.min(1, parseFloat(document.getElementById("simPayRate").value || 60) / 100));
+      const avgPay = parseFloat(document.getElementById("simAvgPayout").value || 0);
+
+      const expectedCost = evalCost + pPass * actCost;
+      const expectedReturn = pPass * pPay * avgPay;
+      const evPerTest = expectedReturn - expectedCost;
+      const rocPct = expectedCost > 0 ? (evPerTest / expectedCost) * 100 : 0;
+      const netGainIfPass = pPay * avgPay - actCost;
+      const breakEvenPass = netGainIfPass > 0 ? (evalCost / netGainIfPass) * 100 : 999;
+
+      const cards = [
+        {
+          title: "Expected Value / Test",
+          val: fmtUsd(evPerTest),
+          color: evPerTest >= 0 ? "#34d399" : "#fb7185",
+          sub: `Exp Return $${expectedReturn.toFixed(0)} − Exp Cost $${expectedCost.toFixed(0)}`
+        },
+        {
+          title: "Expected ROC (%)",
+          val: `${rocPct >= 0 ? "+" : ""}${rocPct.toFixed(1)}%`,
+          color: rocPct >= 0 ? "#34d399" : "#fb7185",
+          sub: `Return per $1 risked: ${(expectedCost > 0 ? evPerTest / expectedCost : 0).toFixed(2)}x`
+        },
+        {
+          title: "Break-Even Pass Rate",
+          val: breakEvenPass <= 100 ? `${breakEvenPass.toFixed(1)}%` : "N/A",
+          color: pPass * 100 >= breakEvenPass ? "#34d399" : "#fbbf24",
+          sub: `Minimum eval pass % to break even`
+        },
+        {
+          title: "10-Test Expected Profit",
+          val: fmtUsd(evPerTest * 10),
+          color: evPerTest >= 0 ? "#38bdf8" : "#fb7185",
+          sub: `Est. Capital Needed: ~$${(expectedCost * 10).toFixed(0)}`
+        }
+      ];
+
+      document.getElementById("simResultsGrid").innerHTML = cards.map(c => `
+        <div class="p-3 rounded-lg surface space-y-1">
+          <div class="text-[11px] text-slate-400">${c.title}</div>
+          <div class="text-base font-bold font-mono" style="color:${c.color}">${c.val}</div>
+          <div class="text-[11px] text-slate-400">${c.sub}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("simFormulaNote").textContent =
+        `EV = (${(pPass*100).toFixed(0)}% Pass × ${(pPay*100).toFixed(0)}% Payout × $${avgPay}) − ($${evalCost} Eval + ${(pPass*100).toFixed(0)}% × $${actCost} Act) = ${fmtUsd(evPerTest)} per test`;
+    }
+
+    function renderPropBusiness() {
+      if (!propBizData) return;
+      const { portfolio, plans, accounts } = propBizData;
+
+      // Populate plan selects if empty
+      const bizSel = document.getElementById("bizPlanSelect");
+      const simSel = document.getElementById("simPlanSelect");
+      if (!bizSel.options.length) {
+        const opts = plans.map(p => `<option value="${p.id}">${p.name} ($${p.eval_cost}/mo)</option>`).join("");
+        bizSel.innerHTML = opts;
+        simSel.innerHTML = opts;
+        document.getElementById("bizDate").value = new Date().toISOString().slice(0, 10);
+        syncFormCostsFromPlan("bizPlanSelect", "bizEvalCost", "bizActCost");
+        syncFormCostsFromPlan("simPlanSelect", "simEvalCost", "simActCost");
+      }
+
+      // Portfolio KPIs
+      const kpis = [
+        {
+          title: "Total Invested (Capital Out)",
+          val: `$${portfolio.total_invested.toLocaleString("en-US", { minimumFractionDigits: 2 })}`,
+          color: "#f8fafc",
+          sub: `${portfolio.accounts_bought} tests + ${portfolio.total_resets} resets (${portfolio.total_attempts} attempts)`
+        },
+        {
+          title: "Total Payouts (Returns In)",
+          val: fmtUsd(portfolio.total_payouts),
+          color: "#34d399",
+          sub: `${portfolio.payout_accounts} accounts paid · Avg ${portfolio.avg_payout ? "$" + portfolio.avg_payout.toFixed(0) : "—"}`
+        },
+        {
+          title: "Net Business Profit & ROI",
+          val: `${fmtUsd(portfolio.net_profit)} (${portfolio.roi_pct >= 0 ? "+" : ""}${portfolio.roi_pct}%)`,
+          color: portfolio.net_profit >= 0 ? "#34d399" : "#fb7185",
+          sub: `Evals $${portfolio.eval_spend} · Resets $${portfolio.reset_spend} · Act $${portfolio.activation_spend}`
+        },
+        {
+          title: "Realized EV / Test Bought",
+          val: fmtUsd(portfolio.ev_per_account),
+          color: portfolio.ev_per_account >= 0 ? "#34d399" : "#fb7185",
+          sub: `EV/Attempt ${fmtUsd(portfolio.ev_per_attempt)} · EV/$1: ${portfolio.ev_per_dollar >= 0 ? "+" : ""}${portfolio.ev_per_dollar}x`
+        },
+        {
+          title: "Pass Rate & Cost / Funded",
+          val: `${portfolio.pass_rate_pct}% Pass`,
+          color: "#38bdf8",
+          sub: `${portfolio.passed_count} passed / ${portfolio.blown_count} blown · Cost/Funded: ${portfolio.avg_cost_per_funded ? "$" + portfolio.avg_cost_per_funded.toFixed(0) : "—"}`
+        }
+      ];
+
+      document.getElementById("bizKpiGrid").innerHTML = kpis.map(k => `
+        <div class="card rounded-xl p-4 space-y-1">
+          <div class="text-xs text-slate-400">${k.title}</div>
+          <div class="text-lg sm:text-xl font-bold font-mono tabular-nums" style="color:${k.color}">${k.val}</div>
+          <div class="text-xs text-slate-400">${k.sub}</div>
+        </div>
+      `).join("");
+
+      // Ledger Table
+      document.getElementById("ledgerCountPill").textContent =
+        `${accounts.length} Accounts · ${portfolio.active_evals} Active Eval · ${portfolio.funded_active} Funded`;
+
+      const stBadge = st => {
+        if (st === "PAYOUT_TAKEN") return "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+        if (st === "FUNDED") return "bg-sky-500/20 text-sky-300 border-sky-500/40";
+        if (st === "BLOWN" || st === "EXPIRED") return "bg-rose-500/20 text-rose-300 border-rose-500/40";
+        return "bg-amber-500/20 text-amber-300 border-amber-500/40";
+      };
+
+      document.getElementById("propLedgerBody").innerHTML = accounts.length ? accounts.map(a => `
+        <tr class="border-b border-slate-800/80 hover:bg-slate-900/50">
+          <td class="py-2.5 pr-3 font-mono text-slate-400">${a.purchase_date}</td>
+          <td class="py-2.5 pr-3">
+            <div class="font-semibold text-white">${a.label}</div>
+            <div class="text-[11px] text-slate-400">${a.plan_name}${a.notes ? " · " + a.notes : ""}</div>
+          </td>
+          <td class="py-2.5 pr-3"><span class="px-2 py-0.5 rounded text-[11px] font-mono border ${stBadge(a.status)}">${a.status}</span></td>
+          <td class="py-2.5 pr-3 text-right font-mono">$${(a.eval_cost_paid + a.rebills_cost).toFixed(0)}</td>
+          <td class="py-2.5 pr-3 text-right font-mono">${a.resets_count} ($${a.resets_cost.toFixed(0)})</td>
+          <td class="py-2.5 pr-3 text-right font-mono">$${a.activation_fee_paid.toFixed(0)}</td>
+          <td class="py-2.5 pr-3 text-right font-mono font-semibold text-slate-200">$${a.total_cost.toFixed(2)}</td>
+          <td class="py-2.5 pr-3 text-right font-mono font-semibold text-emerald-300">$${a.payouts_received.toFixed(2)}</td>
+          <td class="py-2.5 pr-3 text-right font-mono font-bold" style="color:${a.net_return >= 0 ? '#34d399' : '#fb7185'}">${fmtUsd(a.net_return)} <span class="text-[10px] font-normal">(${a.roi_pct >= 0 ? '+' : ''}${a.roi_pct}%)</span></td>
+          <td class="py-2.5">
+            <div class="flex items-center gap-1">
+              <button data-prop-act="reset" data-id="${a.id}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px]">+Reset</button>
+              <button data-prop-act="rebill" data-id="${a.id}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px]">+Rebill</button>
+              <button data-prop-act="activate" data-id="${a.id}" class="px-2 py-1 rounded bg-sky-900/50 hover:bg-sky-800/60 border border-sky-700/60 text-sky-200 text-[11px]">Funded</button>
+              <button data-prop-act="payout" data-id="${a.id}" class="px-2 py-1 rounded bg-emerald-900/50 hover:bg-emerald-800/60 border border-emerald-700/60 text-emerald-200 text-[11px]">+Payout</button>
+              <button data-prop-act="blown" data-id="${a.id}" class="px-2 py-1 rounded bg-rose-900/40 hover:bg-rose-800/60 border border-rose-700/60 text-rose-200 text-[11px]">Blown</button>
+              <button data-prop-del="${a.id}" class="px-1.5 py-1 text-slate-500 hover:text-rose-400 text-[11px]">✕</button>
+            </div>
+          </td>
+        </tr>
+      `).join("") : `<tr><td colspan="10" class="py-6 text-center text-slate-400">No prop evaluations logged yet. Use "+ Log Prop Evaluation / Test Purchase" above to start tracking your investments and EV!</td></tr>`;
+
+      // Bind ledger buttons
+      document.querySelectorAll("[data-prop-act]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-id");
+          const act = btn.getAttribute("data-prop-act");
+          let payload = { action: act, amount: 0 };
+          if (act === "payout") {
+            const raw = prompt("Enter payout received ($):", "1000");
+            if (!raw) return;
+            payload.amount = parseFloat(raw);
+          } else if (act === "activate") {
+            const raw = prompt("Enter activation fee paid ($ — 0 if waived):", "0");
+            if (raw === null) return;
+            payload.amount = parseFloat(raw || "0");
+          } else if (act === "reset") {
+            const raw = prompt("Enter reset fee paid ($ — leave blank for plan default):", "");
+            if (raw === null) return;
+            payload.amount = raw ? parseFloat(raw) : 0;
+          } else if (act === "rebill") {
+            const raw = prompt("Enter monthly rebill paid ($ — leave blank for plan default):", "");
+            if (raw === null) return;
+            payload.amount = raw ? parseFloat(raw) : 0;
+          } else if (act === "blown") {
+            payload = { action: "status", status: "BLOWN" };
+          }
+          await fetch(`/api/prop/accounts/${id}/event`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          await loadPropBusiness();
+        });
+      });
+
+      document.querySelectorAll("[data-prop-del]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("Delete this prop account from ledger?")) return;
+          await fetch(`/api/prop/accounts/${btn.getAttribute("data-prop-del")}`, { method: "DELETE" });
+          await loadPropBusiness();
+        });
+      });
+
+      // Rulebooks & Plan-Specific Realized EV Cards
+      document.getElementById("propRulesGrid").innerHTML = plans.map(p => {
+        const m = p.metrics;
+        const alertsHtml = (p.rule_alerts || []).map(al => {
+          const cls = al.level === "WARNING"
+            ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
+            : "bg-emerald-500/10 border-emerald-500/30 text-emerald-200";
+          return `<div class="px-2.5 py-1.5 rounded border text-[11px] ${cls}"><strong>${al.level === "WARNING" ? "Rule Conflict:" : "Aligned:"}</strong> ${al.text}</div>`;
+        }).join("");
+
+        return `
+          <div class="card rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-2.5">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-bold text-white">${p.name}</span>
+                  <span class="px-2 py-0.5 rounded text-[11px] font-mono bg-slate-800 border border-slate-700 text-slate-300">${p.firm}</span>
+                </div>
+                <div class="text-xs text-slate-400 font-mono mt-0.5">
+                  Eval $${p.eval_cost}/mo · Reset $${p.reset_cost} · Activation $${p.activation_fee} · Split ${p.payout_split_pct}%
+                </div>
+              </div>
+              <button data-apply-plan="${p.id}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-sky-600 hover:bg-sky-500 text-white transition">
+                Apply Safe Guardrails (-$${Math.abs(p.recommended_daily_stop)} / +$${p.recommended_daily_goal})
+              </button>
+            </div>
+
+            <!-- Realized Plan EV Strip -->
+            <div class="grid grid-cols-4 gap-2 text-xs font-mono surface rounded-lg p-2.5">
+              <div><div class="text-[10px] text-slate-400">Tests Bought</div><div class="font-bold text-white">${m.accounts_bought} (${m.total_attempts} att)</div></div>
+              <div><div class="text-[10px] text-slate-400">Invested</div><div class="font-bold text-slate-200">$${m.total_invested.toFixed(0)}</div></div>
+              <div><div class="text-[10px] text-slate-400">Payouts</div><div class="font-bold text-emerald-300">$${m.total_payouts.toFixed(0)}</div></div>
+              <div><div class="text-[10px] text-slate-400">Realized EV</div><div class="font-bold" style="color:${m.ev_per_account >= 0 ? '#34d399' : '#fb7185'}">${fmtUsd(m.ev_per_account)}</div></div>
+            </div>
+
+            <!-- Trading Rules Matrix -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+              <div class="p-2 rounded bg-slate-900/70 border border-slate-800">
+                <div class="text-[10px] text-slate-400">Profit Target</div>
+                <div class="font-mono font-bold text-emerald-300">$${p.profit_target.toLocaleString()}</div>
+              </div>
+              <div class="p-2 rounded bg-slate-900/70 border border-slate-800">
+                <div class="text-[10px] text-slate-400">Max Drawdown</div>
+                <div class="font-mono font-bold text-rose-300">$${p.max_drawdown.toLocaleString()}</div>
+              </div>
+              <div class="p-2 rounded bg-slate-900/70 border border-slate-800">
+                <div class="text-[10px] text-slate-400">Daily Loss Limit</div>
+                <div class="font-mono font-bold text-amber-300">${p.daily_loss_limit ? "$" + p.daily_loss_limit.toLocaleString() : "Optional / None"}</div>
+              </div>
+              <div class="p-2 rounded bg-slate-900/70 border border-slate-800">
+                <div class="text-[10px] text-slate-400">Eval Consistency</div>
+                <div class="font-mono font-bold text-white">${p.consistency_pct}% ${p.max_best_day ? "(≤$" + p.max_best_day.toLocaleString() + "/d)" : ""}</div>
+              </div>
+              <div class="p-2 rounded bg-slate-900/70 border border-slate-800">
+                <div class="text-[10px] text-slate-400">Min Days / Buffer</div>
+                <div class="font-mono font-bold text-slate-200">${p.min_days}d · ${p.buffer_amount ? "$" + p.buffer_amount.toLocaleString() + " buf" : "No buffer"}</div>
+              </div>
+              <div class="p-2 rounded bg-slate-900/70 border border-slate-800">
+                <div class="text-[10px] text-slate-400">Max Contracts</div>
+                <div class="font-mono font-semibold text-slate-200 truncate" title="${p.max_contracts}">${p.max_contracts}</div>
+              </div>
+            </div>
+
+            <div class="text-xs text-slate-300 space-y-1">
+              <div><strong class="text-slate-400">Drawdown:</strong> ${p.drawdown_type}</div>
+              <div><strong class="text-slate-400">Payouts:</strong> ${p.payout_rules}</div>
+              <div><strong class="text-slate-400">Key Rules:</strong> ${p.extra_rules}</div>
+            </div>
+
+            <div class="space-y-1.5">${alertsHtml}</div>
+          </div>
+        `;
+      }).join("");
+
+      document.querySelectorAll("[data-apply-plan]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const pid = btn.getAttribute("data-apply-plan");
+          const res = await fetch(`/api/prop/plans/${pid}/apply-guardrails`, { method: "POST" });
+          const out = await res.json();
+          if (res.ok) {
+            await loadSessionDetail(currentSessionDate);
+            await loadPropBusiness();
+            alert(`Guardrails updated for ${out.plan}: Max Daily Loss $${out.settings.max_daily_loss}, Daily Goal +$${out.settings.daily_profit_goal}`);
+          }
+        });
+      });
+
+      renderEvSimulator();
+    }
+
+    document.getElementById("bizPlanSelect").addEventListener("change", () => syncFormCostsFromPlan("bizPlanSelect", "bizEvalCost", "bizActCost"));
+    document.getElementById("simPlanSelect").addEventListener("change", () => {
+      syncFormCostsFromPlan("simPlanSelect", "simEvalCost", "simActCost");
+      renderEvSimulator();
+    });
+    ["simEvalCost", "simActCost", "simPassRate", "simPayRate", "simAvgPayout"].forEach(id => {
+      document.getElementById(id).addEventListener("input", renderEvSimulator);
+    });
+
+    document.getElementById("addPropAcctBtn").addEventListener("click", async () => {
+      const planId = Number(document.getElementById("bizPlanSelect").value);
+      const label = document.getElementById("bizLabel").value.trim() || `Eval #${(propBizData?.accounts.length || 0) + 1}`;
+      const purchaseDate = document.getElementById("bizDate").value || new Date().toISOString().slice(0, 10);
+      const evalCost = parseFloat(document.getElementById("bizEvalCost").value || "0");
+      const actCost = parseFloat(document.getElementById("bizActCost").value || "0");
+      const status = document.getElementById("bizStatus").value;
+      const notes = document.getElementById("bizNotes").value.trim();
+
+      await fetch("/api/prop/accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan_id: planId,
+          label,
+          purchase_date: purchaseDate,
+          status,
+          eval_cost_paid: evalCost,
+          activation_fee_paid: actCost,
+          notes
+        })
+      });
+      document.getElementById("bizLabel").value = "";
+      document.getElementById("bizNotes").value = "";
+      await loadPropBusiness();
     });
 
     loadSessions();

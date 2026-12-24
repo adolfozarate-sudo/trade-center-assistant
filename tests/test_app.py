@@ -134,16 +134,25 @@ def test_charm_black76_and_api_save(client, monkeypatch):
 
 
 def test_market_hl_and_candles(client, monkeypatch):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
     import pandas as pd
     from app import market_data
+
+    today = datetime.now(ZoneInfo("America/New_York")).date()
+    prev_day = today - timedelta(days=1)
+    prev_prev_day = today - timedelta(days=2)
+    prev_wk = today - timedelta(days=7)
 
     class FakeMarketTicker:
         def history(self, period=None, start=None, end=None, interval="1d"):
             if interval == "1d":
-                idx = pd.to_datetime(["2026-12-10", "2026-12-11"])
-                return pd.DataFrame({"High": [7065.0, 7070.25], "Low": [7030.0, 7040.50]}, index=idx)
+                idx = pd.to_datetime([prev_prev_day.isoformat(), prev_day.isoformat(), today.isoformat()])
+                return pd.DataFrame(
+                    {"High": [7065.0, 7070.25, 7075.0], "Low": [7030.0, 7040.50, 7050.0]}, index=idx
+                )
             if interval == "1wk":
-                idx = pd.to_datetime(["2026-12-01", "2026-12-08"])
+                idx = pd.to_datetime([prev_wk.isoformat(), today.isoformat()])
                 return pd.DataFrame({"High": [7090.0, 7080.0], "Low": [6990.0, 7010.0]}, index=idx)
             idx = pd.to_datetime(["2026-12-11 14:30:00+00:00", "2026-12-11 14:35:00+00:00"])
             return pd.DataFrame(
@@ -165,5 +174,61 @@ def test_market_hl_and_candles(client, monkeypatch):
     assert c_res.status_code == 200
     cdata = c_res.json()
     assert len(cdata["candles"]) == 2
+
+
+def test_prop_business_ev_and_rules(client):
+    biz = client.get("/api/prop/business").json()
+    slugs = {p["slug"]: p for p in biz["plans"]}
+    assert "tpt-eod-25k" in slugs
+    assert "topstep-combine-50k-std" in slugs
+
+    tpt = slugs["tpt-eod-25k"]
+    topstep = slugs["topstep-combine-50k-std"]
+
+    # User default settings (-600 daily stop, +1200 daily goal) should flag 2 conflicts on TPT EOD 25K (DLL $500, 50% cap $750)
+    tpt_warnings = [a for a in tpt["rule_alerts"] if a["level"] == "WARNING"]
+    assert len(tpt_warnings) == 2
+
+    # Buy 2 TPT EOD 25K tests ($102 each) and 1 Topstep 50K ($49)
+    r1 = client.post(
+        "/api/prop/accounts",
+        json={"plan_id": tpt["id"], "label": "TPT 25K #1", "purchase_date": "2026-12-20", "eval_cost_paid": 102},
+    )
+    r2 = client.post(
+        "/api/prop/accounts",
+        json={"plan_id": tpt["id"], "label": "TPT 25K #2", "purchase_date": "2026-12-22", "eval_cost_paid": 102},
+    )
+    r3 = client.post(
+        "/api/prop/accounts",
+        json={"plan_id": topstep["id"], "label": "Topstep 50K #1", "purchase_date": "2026-12-24", "eval_cost_paid": 49},
+    )
+    assert r1.status_code == 200 and r2.status_code == 200 and r3.status_code == 200
+    id1, id2, id3 = r1.json()["id"], r2.json()["id"], r3.json()["id"]
+
+    # Account 1 blown, Account 2 gets 1 reset ($99) then funded ($0 act) and $1,200 payout, Account 3 funded ($149 act)
+    client.post(f"/api/prop/accounts/{id1}/event", json={"action": "status", "status": "BLOWN"})
+    client.post(f"/api/prop/accounts/{id2}/event", json={"action": "reset", "amount": 99})
+    client.post(f"/api/prop/accounts/{id2}/event", json={"action": "activate", "amount": 0})
+    client.post(f"/api/prop/accounts/{id2}/event", json={"action": "payout", "amount": 1200})
+    client.post(f"/api/prop/accounts/{id3}/event", json={"action": "activate", "amount": 149})
+
+    updated = client.get("/api/prop/business").json()
+    port = updated["portfolio"]
+    # Total invested = 102 + 102 + 99 + 49 + 149 = 501
+    assert port["accounts_bought"] == 3
+    assert port["total_resets"] == 1
+    assert port["total_attempts"] == 4
+    assert port["total_invested"] == 501.0
+    assert port["total_payouts"] == 1200.0
+    assert port["net_profit"] == 699.0
+    assert port["ev_per_account"] == 233.0
+
+    # Apply TPT EOD 25K safe guardrails and verify conflicts clear
+    apply_res = client.post(f"/api/prop/plans/{tpt['id']}/apply-guardrails")
+    assert apply_res.status_code == 200
+    after = client.get("/api/prop/business").json()
+    tpt_after = next(p for p in after["plans"] if p["slug"] == "tpt-eod-25k")
+    assert all(a["level"] == "OK" for a in tpt_after["rule_alerts"])
+
 
 

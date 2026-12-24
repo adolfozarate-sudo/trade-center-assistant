@@ -19,6 +19,7 @@ from app.parsers import (
     parse_topstepx_csv,
     parse_tradovate_performance,
 )
+from app.prop_business import build_prop_business_summary
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -583,5 +584,240 @@ def get_market_candles(symbol: str, session_date: str, interval: str = "5m") -> 
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Yahoo Finance candles fetch failed: {exc}")
+
+
+class PropAccountCreate(BaseModel):
+    plan_id: int
+    label: str
+    purchase_date: str
+    status: str = "EVALUATION"
+    eval_cost_paid: float
+    resets_count: int = 0
+    resets_cost: float = 0.0
+    rebills_cost: float = 0.0
+    activation_fee_paid: float = 0.0
+    payouts_received: float = 0.0
+    notes: str = ""
+
+
+class PropAccountEvent(BaseModel):
+    action: str
+    amount: float = 0.0
+    status: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class PropPlanCreate(BaseModel):
+    firm: str
+    name: str
+    account_size: float
+    eval_cost: float
+    activation_fee: float = 0.0
+    reset_cost: float = 0.0
+    profit_target: float
+    max_drawdown: float
+    drawdown_type: str = "EOD Trailing"
+    daily_loss_limit: float = 0.0
+    consistency_pct: float = 50.0
+    min_days: int = 2
+    max_contracts: str = ""
+    payout_split_pct: float = 80.0
+    buffer_amount: float = 0.0
+    payout_rules: str = ""
+    extra_rules: str = ""
+
+
+@app.get("/api/prop/business")
+def get_prop_business() -> Dict[str, Any]:
+    conn = get_conn()
+    try:
+        plans = [
+            dict(r)
+            for r in conn.execute("SELECT * FROM prop_plans ORDER BY id ASC").fetchall()
+        ]
+        accounts = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM prop_accounts ORDER BY purchase_date DESC, id DESC"
+            ).fetchall()
+        ]
+        settings = _get_settings(conn)
+        return build_prop_business_summary(plans, accounts, settings)
+    finally:
+        conn.close()
+
+
+@app.post("/api/prop/plans")
+def create_prop_plan(payload: PropPlanCreate) -> Dict[str, Any]:
+    conn = get_conn()
+    try:
+        slug = f"custom-{uuid.uuid4().hex[:8]}"
+        rec_stop = -min(600.0, max(100.0, (payload.daily_loss_limit - 50.0) if payload.daily_loss_limit > 0 else 600.0))
+        rec_goal = (
+            round(payload.profit_target * (payload.consistency_pct / 100.0) * 0.95, 2)
+            if payload.consistency_pct > 0
+            else 1200.0
+        )
+        cur = conn.execute(
+            """
+            INSERT INTO prop_plans (
+                slug, firm, name, account_size, eval_cost, activation_fee, reset_cost,
+                profit_target, max_drawdown, drawdown_type, daily_loss_limit,
+                consistency_pct, min_days, max_contracts, payout_split_pct,
+                buffer_amount, payout_rules, extra_rules,
+                recommended_daily_stop, recommended_daily_goal, is_custom
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            """,
+            (
+                slug,
+                payload.firm,
+                payload.name,
+                payload.account_size,
+                payload.eval_cost,
+                payload.activation_fee,
+                payload.reset_cost,
+                payload.profit_target,
+                payload.max_drawdown,
+                payload.drawdown_type,
+                payload.daily_loss_limit,
+                payload.consistency_pct,
+                payload.min_days,
+                payload.max_contracts,
+                payload.payout_split_pct,
+                payload.buffer_amount,
+                payload.payout_rules,
+                payload.extra_rules,
+                rec_stop,
+                rec_goal,
+            ),
+        )
+        conn.commit()
+        return {"id": cur.lastrowid, "slug": slug, "name": payload.name}
+    finally:
+        conn.close()
+
+
+@app.post("/api/prop/plans/{plan_id}/apply-guardrails")
+def apply_plan_guardrails(plan_id: int) -> Dict[str, Any]:
+    conn = get_conn()
+    try:
+        plan = conn.execute("SELECT * FROM prop_plans WHERE id = ?", (plan_id,)).fetchone()
+        if not plan:
+            raise HTTPException(status_code=404, detail="Prop plan not found")
+        updates = {
+            "max_daily_loss": str(int(plan["recommended_daily_stop"])),
+            "daily_profit_goal": str(int(plan["recommended_daily_goal"])),
+        }
+        for k, v in updates.items():
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (k, v),
+            )
+        conn.commit()
+        return {"status": "applied", "plan": plan["name"], "settings": _get_settings(conn)}
+    finally:
+        conn.close()
+
+
+@app.post("/api/prop/accounts")
+def create_prop_account(payload: PropAccountCreate) -> Dict[str, Any]:
+    conn = get_conn()
+    try:
+        plan = conn.execute("SELECT id FROM prop_plans WHERE id = ?", (payload.plan_id,)).fetchone()
+        if not plan:
+            raise HTTPException(status_code=404, detail="Selected prop plan not found")
+        cur = conn.execute(
+            """
+            INSERT INTO prop_accounts (
+                plan_id, label, purchase_date, status, eval_cost_paid,
+                resets_count, resets_cost, rebills_cost, activation_fee_paid,
+                payouts_received, notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                payload.plan_id,
+                payload.label.strip(),
+                payload.purchase_date,
+                payload.status.upper(),
+                payload.eval_cost_paid,
+                payload.resets_count,
+                payload.resets_cost,
+                payload.rebills_cost,
+                payload.activation_fee_paid,
+                payload.payouts_received,
+                payload.notes,
+            ),
+        )
+        conn.commit()
+        return {"id": cur.lastrowid, "status": "created"}
+    finally:
+        conn.close()
+
+
+@app.post("/api/prop/accounts/{account_id}/event")
+def record_prop_account_event(account_id: int, payload: PropAccountEvent) -> Dict[str, Any]:
+    conn = get_conn()
+    try:
+        acct = conn.execute("SELECT * FROM prop_accounts WHERE id = ?", (account_id,)).fetchone()
+        if not acct:
+            raise HTTPException(status_code=404, detail="Prop account not found")
+        plan = conn.execute("SELECT * FROM prop_plans WHERE id = ?", (acct["plan_id"],)).fetchone()
+
+        act = payload.action.lower()
+        if act == "reset":
+            cost = payload.amount if payload.amount > 0 else float(plan["reset_cost"] or plan["eval_cost"])
+            conn.execute(
+                "UPDATE prop_accounts SET resets_count = resets_count + 1, resets_cost = resets_cost + ?, status = 'EVALUATION' WHERE id = ?",
+                (cost, account_id),
+            )
+        elif act == "rebill":
+            cost = payload.amount if payload.amount > 0 else float(plan["eval_cost"])
+            conn.execute(
+                "UPDATE prop_accounts SET rebills_cost = rebills_cost + ? WHERE id = ?",
+                (cost, account_id),
+            )
+        elif act == "activate":
+            fee = payload.amount if payload.amount >= 0 else float(plan["activation_fee"])
+            conn.execute(
+                "UPDATE prop_accounts SET activation_fee_paid = activation_fee_paid + ?, status = 'FUNDED' WHERE id = ?",
+                (fee, account_id),
+            )
+        elif act == "payout":
+            if payload.amount <= 0:
+                raise HTTPException(status_code=400, detail="Payout amount must be > 0")
+            conn.execute(
+                "UPDATE prop_accounts SET payouts_received = payouts_received + ?, status = 'PAYOUT_TAKEN' WHERE id = ?",
+                (payload.amount, account_id),
+            )
+        elif act == "status":
+            new_st = (payload.status or "EVALUATION").upper()
+            if new_st not in ("EVALUATION", "FUNDED", "PAYOUT_TAKEN", "BLOWN", "EXPIRED"):
+                raise HTTPException(status_code=400, detail=f"Invalid status: {new_st}")
+            conn.execute(
+                "UPDATE prop_accounts SET status = ? WHERE id = ?",
+                (new_st, account_id),
+            )
+        else:
+            raise HTTPException(status_code=400, detail=f"Unsupported action: {payload.action}")
+
+        if payload.notes is not None:
+            conn.execute("UPDATE prop_accounts SET notes = ? WHERE id = ?", (payload.notes, account_id))
+
+        conn.commit()
+        return {"status": "updated", "id": account_id}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/prop/accounts/{account_id}")
+def delete_prop_account(account_id: int) -> Dict[str, str]:
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM prop_accounts WHERE id = ?", (account_id,))
+        conn.commit()
+        return {"status": "deleted"}
+    finally:
+        conn.close()
+
 
 
